@@ -219,7 +219,14 @@ class ClaimTriageResponse(BaseModel):
     flags: list[str]
     estimated_payable_inr: int
     missing_documents: list[str]
-    notifications: list = []  # B4 outbox lands in the next stage; empty for now
+    notifications: list[NotificationOut] = []  # the B4 outbox rows written for this claim
+
+
+class RunSlaRequest(BaseModel):
+    """POST /api/admin/run-sla body (Part C): the IST wall-clock to run the
+    B5 job with — no timezone suffix."""
+
+    now: str = Field(min_length=1, description="e.g. 2026-12-12T18:00:00")
 
 
 class StatusUpdateRequest(BaseModel):

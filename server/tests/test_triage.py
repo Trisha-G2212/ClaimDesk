@@ -555,7 +555,7 @@ def test_r1_inactive_policy_never_auto_rejects(seeded):
     assert body["status"] == "REJECT_RECOMMENDED"  # a human must confirm a rejection
     assert body["flags"] == ["POLICY_INACTIVE"]
     assert body["estimated_payable_inr"] == 0
-    assert body["notifications"] == []
+    assert [n["template"] for n in body["notifications"]] == ["ACK"]  # never a rejection note
     detail = _client().get(f"/api/claims/{body['claim_id']}").json()
     assert detail["flags"]["payout_override_inr"] == 0
 

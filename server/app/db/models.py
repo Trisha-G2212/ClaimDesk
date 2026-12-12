@@ -66,6 +66,7 @@ class Claim(SQLModel, table=True):
     estimated_payable_inr: Optional[int] = None
     created_at: str
     status_updated_at: str
+    reminders_sent: int = Field(default=0)  # B5/S1: REMINDERs sent for this claim
 
     policy: Policy = Relationship(back_populates="claims")
     garage: Garage = Relationship(back_populates="claims")

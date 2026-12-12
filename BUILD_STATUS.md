@@ -15,6 +15,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S6 | Polish, device targets, README, Level 1 sign-off | ✅ done (2026-12-12) | §3.3 checklist verified; ops desktop + customer 360/390/430px verified |
 | S7 | L2: B1 doc check + Part A payout engine (pure, tested) | ✅ done (2026-12-12) | 94/94 tests; boundary/zero-dep/deductible/IDV-cap covered |
 | S8 | L2: B2 flags + B3 triage (R1–R8) wired into filing, Part C contract | ✅ done (2026-12-12) | 137/137 tests; every rule + boundary + priority + duplicate + NCB |
+| S9 | L2: B4 notification outbox + B5 SLA job + POST /api/admin/run-sla | ✅ done (2026-12-12) | 149/149 tests; every trigger, SLA boundary, repeat-dedup, reset |
 
 ## Verified
 
@@ -102,6 +103,25 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
   M-6 exclusions have no structured input in the claim shape — R2 stays an
   explicit hook the API never feeds; flagged, not invented. No
   notifications/SLA yet (S9). Level 1 UI untouched.
+- 2026-12-12 (S9): B4 outbox + B5 SLA wired. `services/notifications.py`:
+  the exact B4 templates only (ACK any new claim; DOCS_MISSING with the
+  missing list; APPROVED with the amount; NCB_ADVISORY with payout + NCB at
+  stake; REMINDER/AUTO_CLOSED/SLA_BREACH from the SLA job) — status-entry
+  templates emit however the status was reached (engine or ops), deduped
+  once per claim; REJECT_RECOMMENDED/REJECTED emit NOTHING, ever.
+  `services/sla.py`: pure on-demand job with a supplied now — S1 reminders
+  (≥72h since last reminder or status_updated_at, cap 3, clock-ordered
+  before S2), S2 auto-close (3 reminders + ≥15 days, STATUS_CHANGED event
+  by SYSTEM), S3 breach (MANUAL/SENIOR >48h, once per (status,
+  waiting_since) episode, to OPS_LEAD). POST /api/admin/run-sla returns the
+  exact Part C {"actions": [{claim_id, action}]}, validates the now format
+  (tz-aware rejected), not production-guarded (contract endpoint).
+  create_claim/change_status write outbox rows inside the same transaction;
+  POST /api/claims now returns the claim's real outbox entries. 12 new
+  tests, 149/149: every trigger, 72h/15d/48h boundaries (exact vs off-by-1s),
+  3-reminder cap, same-now repeat → zero actions globally, episode re-arm,
+  ACK-only on rejections, reset clears outbox + counters. Level 1 UI
+  untouched; no Level 3.
 - 2026-12-12 (S5): customer app — `npm run build` clean (246 kB JS / 76 kB
   gzip). In-browser verification on the running backend: policy verify
   (found/404 copy), incident step with type cards, garage picker with
@@ -125,8 +145,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. S9: B4 notifications outbox (per the event→template table) returned by the
-   create endpoint and persisted; B5 SLA job + POST /api/admin/run-sla
-   ({"actions": [...]}); surface flags/payout breakdown in the ops detail UI.
-2. When the official kit arrives: point `DATA_DIR` at it; add a mapping
+1. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests; run check_practice.py.
+2. Optional polish: surface the outbox + payout breakdown in the ops detail
+   UI (read-only; no new endpoints needed).

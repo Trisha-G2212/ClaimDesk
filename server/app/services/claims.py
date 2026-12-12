@@ -13,9 +13,11 @@ from app.schemas import (
     ClaimSummary,
     ClaimTriageResponse,
     NoteCreateRequest,
+    NotificationOut,
     PolicyFull,
     StatusUpdateRequest,
 )
+from app.services import notifications as notification_service
 from app.services import triage as triage_engine
 from app.services.payout import LineItem, PolicyTerms
 
@@ -249,18 +251,24 @@ def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimTriageRe
                 created_at=now,
             )
         )
+        # B4 outbox rows ride the same transaction: ACK for any new claim,
+        # plus the template for the triaged status (none for rejections).
+        notification_service.notify_filing(session, claim, now=now)
         try:
             session.commit()
         except IntegrityError:
             session.rollback()  # concurrent claim id race: retry with a new id
             continue
+        session.refresh(claim)
         return ClaimTriageResponse(
             claim_id=claim.claim_id,
             status=result.status,
             flags=result.flags,
             estimated_payable_inr=result.payout_inr,
             missing_documents=result.missing_documents,
-            notifications=[],  # B4 outbox lands in the next stage
+            notifications=[
+                NotificationOut.model_validate(n) for n in claim.notifications
+            ],
         )
     raise RuntimeError("could not allocate a unique claim id")
 
@@ -295,6 +303,9 @@ def change_status(session: Session, claim_id: str, request: StatusUpdateRequest)
             created_at=now,
         )
     )
+    # B4: entering a status with a defined template notifies the customer,
+    # deduped per claim; REJECT_RECOMMENDED/REJECTED notify no one.
+    notification_service.notify_status_entry(session, claim, now=now)
     session.commit()
     session.refresh(claim)
     return claim_detail(session, claim)

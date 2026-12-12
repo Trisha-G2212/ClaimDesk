@@ -90,7 +90,8 @@ def test_create_claim_success(seeded):
     assert body["missing_documents"] == ["DRIVING_LICENCE", "REPAIR_ESTIMATE"]
     assert body["flags"] == []
     assert body["estimated_payable_inr"] == 16000
-    assert body["notifications"] == []
+    # B4 outbox: ACK for any new claim + DOCS_MISSING for the triaged status
+    assert [n["template"] for n in body["notifications"]] == ["ACK", "DOCS_MISSING"]
 
     # audit trail: customer filed, then the engine moved the claim on
     detail = client().get(f"/api/claims/{body['claim_id']}").json()
