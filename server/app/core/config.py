@@ -1,28 +1,47 @@
-"""Environment-driven settings. No secrets in code: see .env.example at repo root."""
+"""Environment-driven settings. No secrets in code: see .env.example at repo root.
+
+Values are read from the environment on every access (no import-time caching),
+so tests and deployments can re-point DATABASE_URL / DATA_DIR without reloads.
+"""
 import os
+from pathlib import Path
 
 
 class Settings:
-    """Runtime settings read from environment variables with safe defaults."""
+    """Runtime settings with safe defaults."""
 
-    def __init__(self) -> None:
-        self.env: str = os.getenv("CLAIMDESK_ENV", "dev")
-        self.port: int = int(os.getenv("BACKEND_PORT", "8000"))
-        # The two frontends are the only browser origins that need us (Level 1).
-        self.cors_origins: list[str] = [
-            origin.strip()
-            for origin in os.getenv(
-                "CORS_ORIGINS",
-                "http://localhost:3000,http://localhost:3001",
-            ).split(",")
-            if origin.strip()
-        ]
-        # Level 1 runs on SQLite; DATABASE_URL exists so Level 2+ can swap engines
+    @property
+    def env(self) -> str:
+        return os.getenv("CLAIMDESK_ENV", "dev")
+
+    @property
+    def port(self) -> int:
+        return int(os.getenv("BACKEND_PORT", "8000"))
+
+    @property
+    def cors_origins(self) -> list[str]:
+        raw = os.getenv("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001")
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+
+    @property
+    def database_url(self) -> str:
+        # Level 1 runs on SQLite; the URL exists so Level 2+ can swap engines
         # without touching application code.
-        self.database_url: str = os.getenv("DATABASE_URL", "sqlite:///./claimdesk.db")
-        # Reserved for Level 3 (LLM agent). Must come from the environment: this
-        # repo is public. Never logged, never returned by any endpoint.
-        self.llm_api_key: str = os.getenv("ACKO_LLM_API_KEY", "")
+        return os.getenv("DATABASE_URL", "sqlite:///./claimdesk.db")
+
+    @property
+    def data_dir(self) -> Path:
+        """Where seed files live. Defaults to the labelled synthetic fixtures;
+        point DATA_DIR at the official kit directory to swap datasets."""
+        override = os.getenv("DATA_DIR")
+        if override:
+            return Path(override)
+        return Path(__file__).resolve().parents[2] / "fixtures"
+
+    @property
+    def llm_api_key(self) -> str:
+        # Reserved for Level 3. Must come from the environment: repo is public.
+        return os.getenv("ACKO_LLM_API_KEY", "")
 
 
 settings = Settings()

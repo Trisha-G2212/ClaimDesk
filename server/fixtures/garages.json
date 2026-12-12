@@ -1,0 +1,10 @@
+[
+  {"name": "Sharma Motors Works", "city": "Ludhiana", "network": true},
+  {"name": "AutoCare Multibrand", "city": "Ludhiana", "network": false},
+  {"name": "Perfect Crash Repairs", "city": "Jalandhar", "network": true},
+  {"name": "Singh Auto Body", "city": "Ludhiana", "network": false},
+  {"name": "Metro Hyundai Service", "city": "Ludhiana", "network": true},
+  {"name": "TrueValue Workshop", "city": "Phagwara", "network": false},
+  {"name": "Kapsons Automobiles", "city": "Ludhiana", "network": true},
+  {"name": "Roadside Recovery Garage", "city": "Moga", "network": false}
+]
