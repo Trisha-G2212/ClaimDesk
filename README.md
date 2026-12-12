@@ -35,7 +35,7 @@ cd apps/ops && npm install && npm run dev
 │  routers → services → SQLModel              │
 └──────────────────────┬──────────────────────┘
                        ▼
-              SQLite  server/claims.db
+              SQLite  server/claimdesk.db
 ```
 
 | Part | Port |
@@ -70,6 +70,16 @@ Base URL: `http://localhost:8000` · interactive docs at `/docs`
 - **PATCH /api/claims/{id}/status** — change status, optional note.
   Request body: `{"status":"DOCS_PENDING","note":"..."}` → audited event.
 - **POST /api/claims/{id}/notes** — add an ops note → audited event.
+- **POST /api/agent/draft** *(Level 3)* — the claim-filing assistant. The
+  customer's own words in, a structured claim draft out: what we extracted,
+  what's still missing, a rules-engine estimate, and the full tool log.
+  Requires `ACKO_LLM_API_KEY` in the environment (503 without it). The model
+  acts only through read-only tools; nothing is filed here.
+- **POST /api/agent/confirm** — the customer's explicit yes on a draft.
+  Refuses (409) while anything is still missing.
+- **POST /api/agent/submit** — files the confirmed draft through the same
+  write path as `POST /api/claims`. One-shot; refuses (409) unless the
+  customer confirmed first. The model can never set that flag.
 
 Every mutation appends to `claim_events` — the audit trail for ops and the
 customer's timeline are the same persisted record.

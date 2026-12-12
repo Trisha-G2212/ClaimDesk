@@ -21,9 +21,24 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S11b | Landing reduced to one field: policy number → morphing card with file/track destinations; track demands registration inline before showing claims; file prefills the wizard | ✅ done (2026-12-12) | Landing flows verified live (ask→choose→verify→dashboard, ask→choose→file prefill, wrong-registration 404 copy); 156/156 tests; builds clean |
 | S11c | Bold two-column landing: statement hero + gate card, quick-start claim-type circles (preselect wizard type), live cashless-garage fact, journey-preview art card (real statuses), rings/sparkle ornament — same palette | ✅ done (2026-12-12) | Desktop + 845px verified live; Theft bubble → wizard preselect verified; gate flows re-checked; 156/156 tests; builds clean |
 | S11d | Identity pass: lime accent + gradients + sage wash tokens, icon nav (File/Track/My policy/History) with intent-aware gate, gradient policy hero with IDV + financial strip + zero-dep/claims rings, ops money band + lime bars + gradient trend, wizard step transitions | ✅ done (2026-12-12) | All four nav intents + type bubble + Docs-pending click-through verified live; ring class collision + missing space tokens found and fixed; 156/156 tests; both builds clean |
+| S12 | Level 3 foundation (option 3A): /api/agent draft→confirm→submit; bounded tool-calling loop over the buildathon gateway (env-configured); tools = policy verify, garage lookup, B1 docs, engine estimate, gated submission; every call logged; UI intentionally not started | ✅ done (2026-12-12) | 166/166 tests (10 new, scripted fake LLM, no network/credit); live 503-without-key verified on restarted backend; DB reset to seed |
 
 ## Verified
 
+- 2026-12-12 (S12): agent foundation verified against a scripted fake LLM
+  (no network, no credit): happy-path draft absorbs policy/type/date/garage/
+  documents, resolves the garage name server-side, and returns a REAL engine
+  estimate (docs-incomplete accident → DOCS_PENDING with the R3 missing-docs
+  list); the never-invent path drops unknown types/dates/garages into plain
+  missing-questions; prose-only turns become the model's question; the loop
+  stops at MAX_TURNS; unknown tools are logged, not fatal; LLM failures read
+  as friendly error states. The confirmation gate: submit_claim tool + HTTP
+  submit both refuse until POST /api/agent/confirm, filing goes through
+  claims.create_claim (claim count +1, one-shot session, 404 after). Live
+  backend restarted: /api/agent/draft without a key → 503 "not configured";
+  DB reset to exact seed (13 claims) afterwards. NOT yet verified live: one
+  real gateway call (key unavailable) — wire format validated only by the
+  OpenAI-compatible spec; DECISION_LOG #32 records how to run it.
 - 2026-12-12 (S11): `/api/summary` aggregates (counts, money sums of stored
   engine output, status/type counters, 30-day trend, SLA-breach ids from
   persisted notifications) — 3 data-driven tests assert the dashboard can

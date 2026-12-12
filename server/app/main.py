@@ -16,7 +16,7 @@ from sqlmodel import Session
 
 from app.core.config import settings
 from app.db.session import get_engine
-from app.routers import admin, claims, garages, health, policies, summary
+from app.routers import admin, agent, claims, garages, health, policies, summary
 from app.services.seed import seed_if_empty
 from app.services.sla import run_sla
 
@@ -78,3 +78,4 @@ app.include_router(policies.router)
 app.include_router(garages.router)
 app.include_router(claims.router)
 app.include_router(summary.router)
+app.include_router(agent.router)

@@ -44,6 +44,27 @@ class Settings:
         return os.getenv("ACKO_LLM_API_KEY", "")
 
     @property
+    def llm_base_url(self) -> str:
+        """OpenAI-compatible gateway (buildathon-provided). Overridable so
+        tests and offline runs never touch the network."""
+        return os.getenv("ACKO_LLM_BASE_URL", "https://lpu-hack.ackodev.com/openai")
+
+    @property
+    def llm_model(self) -> str:
+        # A model from the buildathon's allow-list, name exactly as published.
+        return os.getenv("ACKO_LLM_MODEL", "vultr/glm-5.3-flash")
+
+    @property
+    def llm_timeout_seconds(self) -> float:
+        return float(os.getenv("ACKO_LLM_TIMEOUT_SECONDS", "45"))
+
+    @property
+    def llm_enabled(self) -> bool:
+        """The agent degrades honestly: without a key the endpoints say so
+        instead of pretending the assistant exists."""
+        return bool(self.llm_api_key)
+
+    @property
     def sla_scheduler_enabled(self) -> bool:
         """B5 scheduled execution. Default OFF so tests (and the judges'
         deterministic on-demand runs) never race a background job; opt in
