@@ -43,6 +43,17 @@ export default function FileClaim({ onTracked }) {
 
   return (
     <div className="wizard">
+      <p className="progress">
+        <span className="progress-caption">
+          Step {step + 1} of {STEPS.length} · {STEPS[step]}
+        </span>
+        <span className="progress-track" aria-hidden="true">
+          <span
+            className="progress-fill"
+            style={{ width: `${Math.round((step / (STEPS.length - 1)) * 100)}%` }}
+          />
+        </span>
+      </p>
       <ol className="steps" aria-label="Claim steps">
         {STEPS.map((label, i) => (
           <li

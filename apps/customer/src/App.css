@@ -149,6 +149,35 @@
   font-size: 0.6875rem;
 }
 
+.progress {
+  margin: 0 0 var(--space-3);
+}
+
+.progress-caption {
+  font-size: var(--text-xs);
+  font-family: var(--font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-500);
+}
+
+.progress-track {
+  display: block;
+  margin-top: 6px;
+  height: 4px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--emerald);
+  border-radius: 999px;
+  transition: width 200ms ease;
+}
+
 .wizard-body h2 {
   font-size: var(--text-xl);
 }
@@ -662,6 +691,16 @@ textarea.control {
 @media (max-width: 720px) {
   .hero h1 { font-size: 1.6rem; }
 
+  /* Mobile-first ergonomics: 16px inputs (prevents iOS focus zoom), 44px
+     touch targets, tighter tables — comfortable from 360px up. */
+  .control {
+    font-size: 1rem;
+    padding: 12px 14px;
+  }
+
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 36px; }
+
   .guide-grid { grid-template-columns: 1fr; }
 
   .type-grid { grid-template-columns: 1fr; }
@@ -675,4 +714,19 @@ textarea.control {
   .track-search { flex-direction: column; }
 
   .garage-card { grid-template-columns: 1fr; grid-template-areas: 'name' 'city' 'net'; }
+
+  .lines td { padding: 8px 6px; overflow-wrap: anywhere; }
+
+  .confirm-id { padding: var(--space-2) var(--space-4); font-size: 1.35rem; }
+
+  .match-row { flex-wrap: wrap; row-gap: 2px; }
+}
+
+/* Long user-entered words never push the page wider than the phone. */
+.timeline-note,
+.review-facts dd,
+.guide-cell,
+.needed-box,
+.choice-hint {
+  overflow-wrap: anywhere;
 }

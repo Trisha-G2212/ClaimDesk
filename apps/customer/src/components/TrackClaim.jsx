@@ -196,7 +196,8 @@ function ClaimStatus({ claim }) {
                 <span className="mono">{datetime(event.created_at)}</span>
                 <span className="timeline-kind">{friendlyEvent(event)}</span>
               </p>
-              {event.note ? <p className="timeline-note">{event.note}</p> : null}
+              {/* Note bodies stay in the ops audit trail — the customer sees that
+                  the team acted, not what was written internally. */}
             </li>
           ))}
         </ol>
@@ -207,7 +208,7 @@ function ClaimStatus({ claim }) {
 
 function friendlyEvent(event) {
   if (event.kind === 'FILED') return 'Claim filed'
-  if (event.kind === 'NOTE') return `Note from our team`
+  if (event.kind === 'NOTE') return 'Update from our team'
   if (event.kind === 'STATUS_CHANGED') {
     const from = STATUS_GUIDE[event.from_status]?.label || words(event.from_status)
     const to = STATUS_GUIDE[event.to_status]?.label || words(event.to_status)

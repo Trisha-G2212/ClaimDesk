@@ -12,7 +12,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S3 | Write APIs (create claim, status, note → audit events) | ✅ done (2026-12-12) | 14 write tests; 38/38 total; live lifecycle verified |
 | S4 | Ops app (queue + detail + actions) | ✅ done (2026-12-12) | Build ✓; live UI flows verified at desktop + mobile widths |
 | S5 | Customer app (filing stepper + tracking timeline) | ✅ done (2026-12-12) | Build ✓; full file→track→ops→track loop verified in browser |
-| S6 | Polish, README final, Level 1 checklist pass | ⬜ | — |
+| S6 | Polish, device targets, README, Level 1 sign-off | ✅ done (2026-12-12) | §3.3 checklist verified; ops desktop + customer 360/390/430px verified |
 
 ## Verified
 
@@ -59,6 +59,17 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
   13 seed claims; zero console errors; 390px/768px widths render the stacked
   mobile layout (list view; detail view verified at desktop width only).
   Backend regression: 38/38 tests still pass.
+- 2026-12-12 (S6): Level 1 sign-off — both builds clean; backend 38/38.
+  §3.3 verified: three services on 3000/3001/8000; customer-filed claim
+  appeared in the ops queue and ops actions surfaced in customer tracking
+  (note body redacted by design); persistence proven by killing and
+  restarting uvicorn (claim CL-0114 intact with its event); admin/reset
+  restored exactly the seed counts (13/48/31/33); README rewritten on the
+  official template (2-command run, architecture, API docs). Device targets:
+  ops desktop probe (no overflow, sticky action deck), customer probes at
+  360/390/430px across home, all six wizard steps (incl. long-word wrap and
+  estimate lines) and tracking — zero horizontal overflow everywhere.
+  All test claims removed via reset; no official-kit verification run.
 - 2026-12-12 (S5): customer app — `npm run build` clean (246 kB JS / 76 kB
   gzip). In-browser verification on the running backend: policy verify
   (found/404 copy), incident step with type cards, garage picker with
@@ -82,7 +93,8 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. S6: polish pass — end-to-end checklist (§3.3), README final (≤3 commands,
-   architecture diagram, API docs), restart/reset demo, empty-state audit.
+1. Level 2 (after Level 1 sign-off): rules engine in
+   `server/services/{triage,payout,sla}.py`, notifications outbox, Part C API
+   contract, `check_practice.py` verification — not started.
 2. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests.

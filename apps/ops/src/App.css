@@ -285,7 +285,7 @@
 /* --- detail --------------------------------------------------------------- */
 
 .detail {
-  padding: var(--space-4) var(--space-6) var(--space-12);
+  padding: var(--space-4) var(--space-6) var(--space-8);
 }
 
 .detail-back {
@@ -328,14 +328,19 @@
 /* --- actions ---------------------------------------------------------------- */
 
 .actions {
+  /* Desktop ergonomics: the status/note deck stays pinned while the ops
+     person scrolls a long case — actions are always within reach. */
+  position: sticky;
+  top: 0;
+  z-index: 4;
   background: var(--sage-wash);
   border: 1px solid var(--line);
-  border-top: none;
-  border-radius: 0 0 var(--radius-md) var(--radius-md);
+  border-radius: var(--radius-md);
   padding: var(--space-3) var(--space-4);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  box-shadow: var(--shadow-1);
 }
 
 .action-label {
@@ -645,6 +650,12 @@
 @media (max-width: 900px) {
   .deskbar {
     padding: var(--space-3) var(--space-4);
+  }
+
+  /* Phones read the case top-to-bottom; a pinned deck would eat the screen. */
+  .actions {
+    position: static;
+    box-shadow: none;
   }
 
   .deskbar-note {
