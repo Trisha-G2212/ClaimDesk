@@ -61,19 +61,25 @@ export function addNote(claimId, note) {
 }
 
 /** Ops repair assessment (Level 3): replace the itemised estimate; the
- * backend re-runs the deterministic engine and returns the fresh claim. */
-export function updateEstimate(claimId, lines, note) {
+ * backend re-runs the deterministic engine and returns the fresh claim.
+ * source records how the estimate arrived (garage_manual, garage_email…). */
+export function updateEstimate(claimId, lines, note, source = 'garage_manual') {
   return request(`/api/claims/${encodeURIComponent(claimId)}/estimate`, {
     method: 'PATCH',
-    body: JSON.stringify({ lines, note: note || null }),
+    body: JSON.stringify({ lines, note: note || null, source }),
   })
 }
 
 /** Ask ClaimDesk AI (ops knowledge assistant). Read-only, grounded, tool
- * log included. Pass sessionId to continue a conversation. */
-export function opsAsk(question, sessionId) {
+ * log included. Pass sessionId to continue a conversation and claimId to
+ * anchor the conversation on the claim the handler is viewing. */
+export function opsAsk(question, sessionId, claimId) {
   return request('/api/agent/ops/ask', {
     method: 'POST',
-    body: JSON.stringify({ question, session_id: sessionId || null }),
+    body: JSON.stringify({
+      question,
+      session_id: sessionId || null,
+      claim_id: claimId || null,
+    }),
   })
 }

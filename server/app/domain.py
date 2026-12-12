@@ -55,3 +55,5 @@ DOC_TYPES = ("RC", "DRIVING_LICENCE", "REPAIR_ESTIMATE", "PHOTOS", "FIR", "BOTH_
 DEDUCTIBLE_INR = 1000  # M-3: compulsory deductible on every claim
 ZERO_DEP_CLAIM_LIMIT = 2  # M-5: zero-dep covers the first 2 approved claims in a policy year
 APPROVED_STATUSES = ("FAST_TRACK_APPROVED", "APPROVED", "SETTLED")  # M-5: what "approved" means
+# Closed for good: no further edits (estimate changes included) make sense.
+TERMINAL_STATUSES = ("SETTLED", "REJECTED", "AUTO_CLOSED")

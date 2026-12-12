@@ -14,5 +14,5 @@ build/
 .pytest_cache/
 coverage/
 ACKO_Reference/
-data/
+/Data/
 ACKO_Reference.zip

@@ -37,6 +37,7 @@ const TONE_COLOR = {
 export default function Dashboard({ onFilter, onOpenClaim }) {
   const [summary, setSummary] = useState(null)
   const [urgent, setUrgent] = useState(null)
+  const [assessments, setAssessments] = useState(null)
   const [error, setError] = useState(null)
   const [loading, setLoading] = useState(true)
   const [tick, setTick] = useState(0)
@@ -52,6 +53,8 @@ export default function Dashboard({ onFilter, onOpenClaim }) {
           (c) => REVIEW_STATUSES.includes(c.status) || c.status === 'DOCS_PENDING',
         )
         setUrgent(flagged)
+        // the garage-assessment worklist: nothing costed yet
+        setAssessments(rows.filter((c) => !c.has_estimate))
         setError(null)
       })
       .catch((err) => !cancelled && setError(err))
@@ -95,6 +98,13 @@ export default function Dashboard({ onFilter, onOpenClaim }) {
       icon: 'alert',
       tone: summary.needs_review ? 'amber' : '',
       anchor: 'urgent',
+    },
+    {
+      label: 'Awaiting assessment',
+      value: summary.pending_assessment,
+      icon: 'wrench',
+      tone: summary.pending_assessment ? 'amber' : '',
+      anchor: 'assessments',
     },
     { label: 'Fast-tracked', value: summary.fast_track, icon: 'bolt', filter: { status: 'FAST_TRACK_APPROVED' } },
     { label: 'Docs pending', value: summary.docs_pending, icon: 'file', filter: { status: 'DOCS_PENDING' } },
@@ -257,6 +267,40 @@ export default function Dashboard({ onFilter, onOpenClaim }) {
           </div>
         </section>
       </div>
+
+      <section className="card" id="assessments">
+        <div className="section-head">
+          <h2>Garage assessments waiting</h2>
+          <span className="section-aside">
+            {assessments.length} claim{assessments.length === 1 ? '' : 's'} without a costed estimate
+          </span>
+        </div>
+        {assessments.length === 0 ? (
+          <p className="section-empty">Every claim has an estimate on record.</p>
+        ) : (
+          <ul className="assess-list">
+            {assessments.map((claim) => (
+              <li key={claim.claim_id}>
+                <button type="button" onClick={() => onOpenClaim(claim.claim_id)}>
+                  <span className="urgent-id mono">{claim.claim_id}</span>
+                  <span className="assess-vehicle">
+                    {claim.policy.make} {claim.policy.model}
+                    <span className="mono">{claim.policy.vehicle_registration}</span>
+                  </span>
+                  <span className="assess-garage">
+                    {claim.garage.name}
+                    <span className={claim.garage.network ? 'net net-yes' : 'net net-no'}>
+                      {claim.garage.network ? 'network' : 'non-network'}
+                    </span>
+                  </span>
+                  <span className="assess-wait">estimate not recorded</span>
+                  <Icon name="arrow" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card" id="urgent">
         <div className="section-head">

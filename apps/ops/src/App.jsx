@@ -7,7 +7,7 @@ import OpsAssistant from './components/OpsAssistant.jsx'
 import Icon from './components/Icon.jsx'
 import './App.css'
 
-const DEFAULT_FILTERS = { q: '', status: '', claim_type: '', sort: 'created_at', order: 'desc' }
+const DEFAULT_FILTERS = { q: '', status: '', claim_type: '', needs_estimate: '', sort: 'created_at', order: 'desc' }
 
 export default function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
@@ -89,7 +89,7 @@ export default function App() {
 
   return (
     <div className="desk">
-      <OpsAssistant />
+      <OpsAssistant claim={detail} />
       <aside className="rail">
         <span className="wordmark">
           ClaimDesk <em>Ops</em>

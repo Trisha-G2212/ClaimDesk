@@ -128,6 +128,8 @@ class ClaimSummary(BaseModel):
     status_updated_at: str
     policy: PolicyBrief
     garage: GarageBrief
+    # Queue worklist aid: has any itemised estimate been recorded yet?
+    has_estimate: bool = False
 
 
 class ClaimDetail(ClaimSummary):
@@ -138,6 +140,10 @@ class ClaimDetail(ClaimSummary):
     events: list[ClaimEventOut]
     notifications: list[NotificationOut]
     sla: Optional[dict] = None  # B5 deadlines for the ops desk (computed server-side)
+    damaged_parts: list[str] = []
+    estimate_source: Optional[str] = None
+    estimate_updated_at: Optional[str] = None
+    estimate_revisions: list[dict] = []
 
 
 ClaimTypeFilter = Literal["accident", "theft", "flood", "glass"]
@@ -178,6 +184,8 @@ class ClaimCreateRequest(BaseModel):
     garage_id: int
     documents: list[str] = Field(default_factory=list, description="Doc types the customer already holds")
     estimate_lines: list[EstimateLineIn] = Field(default_factory=list)
+    # Damaged component NAMES the customer/AI reported (never costs).
+    damaged_parts: list[str] = Field(default_factory=list)
 
     @field_validator("incident_date")
     @classmethod
@@ -268,3 +276,4 @@ class EstimateUpdateRequest(BaseModel):
 
     lines: list[EstimateLineIn] = Field(default_factory=list)
     note: str | None = Field(default=None, max_length=2000)
+    source: str = Field(default="garage_manual", max_length=32)

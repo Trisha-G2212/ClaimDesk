@@ -15,6 +15,7 @@ export default function App() {
   const [policyData, setPolicyData] = useState(null)
   const [prefill, setPrefill] = useState('')
   const [prefillType, setPrefillType] = useState('')
+  const [aiPreset, setAiPreset] = useState('')
   const [backendOk, setBackendOk] = useState(true)
 
   useEffect(() => {
@@ -67,7 +68,10 @@ export default function App() {
             setTrackId(policyNumber)
             setView('track')
           }}
-          onOpenAi={() => setView('ai')}
+          onOpenAi={(type) => {
+            setAiPreset(typeof type === 'string' ? type : '')
+            setView('ai')
+          }}
         />
       ) : null}
 
@@ -77,6 +81,8 @@ export default function App() {
             ← Home
           </button>
           <AiAssistant
+            key={aiPreset}
+            presetType={aiPreset}
             onTracked={(claimId) => {
               setTrackId(claimId)
               setView('track')

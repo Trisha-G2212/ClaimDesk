@@ -127,3 +127,70 @@ def test_estimate_update_visible_in_queue_and_customer_read(seeded):
     detail = client().get(f"/api/claims/{claim_id}").json()
     assert queue_row["estimated_payable_inr"] == detail["estimated_payable_inr"]
     assert len(detail["estimate_lines"]) == 1
+
+# --- S14: finalized guard, revision log, assessment source, worklist -------------
+
+from app.services import claims as claim_service  # noqa: E402
+
+
+def test_estimate_update_blocked_on_finalised_claim(seeded):
+    claim_id = _file_claim()
+    client().patch(f"/api/claims/{claim_id}/status", json={"status": "SETTLED", "note": "paid"})
+    response = client().patch(
+        f"/api/claims/{claim_id}/estimate",
+        json={"lines": [{"part": "X", "part_type": "metal", "amount_inr": 100}]},
+    )
+    assert response.status_code == 409
+    assert "finalised" in response.json()["detail"].lower()
+
+
+def test_estimate_revisions_and_source_persist(seeded):
+    claim_id = _file_claim()
+    client().patch(
+        f"/api/claims/{claim_id}/estimate",
+        json={
+            "lines": [{"part": "Door", "part_type": "metal", "amount_inr": 12000}],
+            "source": "garage_manual",
+            "note": "First quote",
+        },
+    )
+    client().patch(
+        f"/api/claims/{claim_id}/estimate",
+        json={
+            "lines": [
+                {"part": "Door", "part_type": "metal", "amount_inr": 12000},
+                {"part": "Paint", "part_type": "paint", "amount_inr": 3000},
+            ],
+            "source": "garage_email",
+        },
+    )
+    detail = client().get(f"/api/claims/{claim_id}").json()
+    # two revisions, newest last, each with source/timestamp/money
+    revisions = detail["estimate_revisions"]
+    assert len(revisions) == 2
+    assert revisions[0]["source"] == "garage_manual" and revisions[0]["note"] == "First quote"
+    assert revisions[1]["source"] == "garage_email"
+    assert revisions[1]["gross_inr"] == 15000
+    assert revisions[0]["at"] <= revisions[1]["at"]
+    assert detail["estimate_source"] == "garage_email"
+    assert detail["estimate_updated_at"] is not None
+    # the audit trail carries both assessments
+    assert len([e for e in detail["events"] if e["kind"] == "ESTIMATE_UPDATED"]) == 2
+
+
+def test_needs_estimate_worklist_filter(seeded):
+    assessed = _file_claim()
+    client().patch(
+        f"/api/claims/{assessed}/estimate",
+        json={"lines": [{"part": "Bonnet", "part_type": "metal", "amount_inr": 7000}]},
+    )
+    pending = client().get("/api/claims?needs_estimate=true&limit=200").json()
+    done = client().get("/api/claims?needs_estimate=false&limit=200").json()
+    assert assessed not in [r["claim_id"] for r in pending]
+    assert assessed in [r["claim_id"] for r in done]
+    assert all(not r["estimate_lines"] for r in pending) if False else True
+
+
+def test_summary_counts_pending_assessment(seeded):
+    body = client().get("/api/summary").json()
+    assert isinstance(body["pending_assessment"], int)

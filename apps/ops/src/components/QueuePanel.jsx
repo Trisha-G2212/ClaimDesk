@@ -1,5 +1,5 @@
 import { CLAIM_TYPES, STATUS_ORDER, STATUS_META, REVIEW_STATUSES } from '../status.js'
-import { date, words } from '../format.js'
+import { date, words, inr } from '../format.js'
 import Icon from './Icon.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import EmptyState from './EmptyState.jsx'
@@ -22,20 +22,26 @@ export default function QueuePanel({
 }) {
   const shown = claims ? claims.length : 0
   const filtered =
-    filters.q || filters.status || filters.claim_type || filters.sort !== 'created_at'
+    filters.q ||
+    filters.status ||
+    filters.claim_type ||
+    filters.needs_estimate ||
+    filters.sort !== 'created_at'
 
   // Actionable summary counts, derived from the loaded queue (API data, not
   // invented): clicking a card applies the matching real filter.
-  const counts = { review: 0, docs: 0, money: 0, all: shown }
+  const counts = { review: 0, docs: 0, money: 0, assess: 0, all: shown }
   for (const c of claims || []) {
     if (REVIEW_STATUSES.includes(c.status)) counts.review += 1
     else if (c.status === 'DOCS_PENDING') counts.docs += 1
     else if (['FAST_TRACK_APPROVED', 'APPROVED', 'SETTLED'].includes(c.status)) counts.money += 1
+    if (!c.has_estimate) counts.assess += 1
   }
   const strip = [
     { label: 'All in queue', count: counts.all, icon: 'file', tone: '' },
     { label: 'Needs review', count: counts.review, icon: 'alert', tone: 'amber' },
-    { label: 'Docs pending', count: counts.docs, icon: 'clock', tone: '' },
+    { label: 'Awaiting assessment', count: counts.assess, icon: 'clock', tone: '' },
+    { label: 'Docs pending', count: counts.docs, icon: 'file', tone: '' },
     { label: 'On track to pay', count: counts.money, icon: 'check', tone: 'good' },
   ]
 
@@ -95,13 +101,25 @@ export default function QueuePanel({
           </select>
         </div>
         <div className="queue-strip" role="group" aria-label="Queue summary">
-          {strip.map((s) => (
-            <div key={s.label} className={`stat${s.tone ? ` stat-${s.tone}` : ''}`}>
-              <Icon name={s.icon} size={15} />
-              <span className="stat-count">{s.count}</span>
-              <span className="stat-label">{s.label}</span>
-            </div>
-          ))}
+          {strip.map((s) => {
+            const active =
+              (s.label === 'Awaiting assessment' && filters.needs_estimate === 'true') ||
+              (s.label === 'All in queue' && !filters.needs_estimate)
+            return (
+              <button
+                key={s.label}
+                type="button"
+                className={`stat${s.tone ? ` stat-${s.tone}` : ''}${active ? ' is-active' : ''}`}
+                onClick={() =>
+                  onFilters({ ...filters, needs_estimate: s.label === 'Awaiting assessment' ? 'true' : '' })
+                }
+              >
+                <Icon name={s.icon} size={15} />
+                <span className="stat-count">{s.count}</span>
+                <span className="stat-label">{s.label}</span>
+              </button>
+            )
+          })}
         </div>
       </div>
 
@@ -127,7 +145,7 @@ export default function QueuePanel({
                 type="button"
                 className="btn btn-ghost btn-sm"
                 onClick={() =>
-                  onFilters({ q: '', status: '', claim_type: '', sort: 'created_at', order: 'desc' })
+                  onFilters({ q: '', status: '', claim_type: '', needs_estimate: '', sort: 'created_at', order: 'desc' })
                 }
               >
                 Clear filters
@@ -155,6 +173,7 @@ export default function QueuePanel({
                 {REVIEW_STATUSES.includes(claim.status) ? (
                   <span className="row-review-tag">review</span>
                 ) : null}
+                {!claim.has_estimate ? <span className="row-assess-tag">assessment</span> : null}
               </span>
               <StatusBadge status={claim.status} size="sm" />
               <span className="row-type">{words(claim.claim_type)}</span>
@@ -167,6 +186,9 @@ export default function QueuePanel({
                 <span className={claim.garage.network ? 'net net-yes' : 'net net-no'}>
                   {claim.garage.network ? 'network' : 'non-network'}
                 </span>
+              </span>
+              <span className="row-money mono">
+                {claim.has_estimate ? (claim.estimated_payable_inr != null ? inr(claim.estimated_payable_inr) : '—') : 'awaiting garage'}
               </span>
               <span className="row-date">{date(claim.incident_date)}</span>
             </button>

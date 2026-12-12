@@ -23,9 +23,29 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S11d | Identity pass: lime accent + gradients + sage wash tokens, icon nav (File/Track/My policy/History) with intent-aware gate, gradient policy hero with IDV + financial strip + zero-dep/claims rings, ops money band + lime bars + gradient trend, wizard step transitions | ✅ done (2026-12-12) | All four nav intents + type bubble + Docs-pending click-through verified live; ring class collision + missing space tokens found and fixed; 156/156 tests; both builds clean |
 | S12 | Level 3 foundation (option 3A): /api/agent draft→confirm→submit; bounded tool-calling loop over the buildathon gateway (env-configured); tools = policy verify, garage lookup, B1 docs, engine estimate, gated submission; every call logged; UI intentionally not started | ✅ done (2026-12-12) | 166/166 tests (10 new, scripted fake LLM, no network/credit); live 503-without-key verified on restarted backend; DB reset to seed |
 | S13 | Level 3 completion sprint: Gemini as a second provider behind one client (pure wire converters, thought-signature echo, document attachments); customer AI chat view (Landing CTA + nav bubble → describe → editable draft card → confirm → file → track); ops repair-assessment editor (PATCH /estimate, engine re-run) + "Ask ClaimDesk AI" read-only panel | ✅ done (2026-12-12) | 186/186 tests (20 new incl. provider conversion + no-key-leak checks); live Gemini verified: chat, 3-tool customer round, grounded 2-turn ops answer; 429/503 degrade honestly over HTTP; both builds clean; backend restarted with all 7 new routes |
+| S14 | Accuracy + assessment sprint: customer agent tracks damaged parts & corrections, follow-ups carry known-fields context (no re-asking); ops assistant grounded in the verbatim rule books (`rules_lookup` over app/data/*.txt, claim-anchored via `claim_id`); garage-assessment worklist (`needs_estimate` filter, dashboard card, `has_estimate` on rows); estimate PATCH gains source + revision history + finalised-claim lock (409); customer tracking shows "Awaiting garage assessment" (never ₹0) until costed | ✅ done (2026-12-12) | 195/195 tests (9 new); full assessment loop verified live over HTTP + in-browser (worklist 2→1, engine re-run R3, revision + audit + notification); ₹0-payout bug found in browser and fixed; both builds clean; UI verified in browser incl. graceful 429 degradation |
 
 ## Verified
 
+- 2026-12-12 (S14): the whole assessment loop ran live against the running
+  backend and in the browser: worklist card showed CL-0113/CL-0102 → opened
+  CL-0113 → recorded a garage estimate in the new editor (live gross total,
+  source selector) → engine re-triaged to DOCS_PENDING (R3, missing FIR),
+  payout ₹3,49,000 = IDV − deductible (theft semantics preserved), revision
+  snapshot + ESTIMATE_UPDATED audit event + DOCS_MISSING notification all
+  present → worklist dropped to 1. A fresh claim filed over the API with
+  `damaged_parts` shows them in ops "Reported scope" and shows the customer
+  "Awaiting garage assessment" — the ₹0 "Estimated payout" card that used to
+  appear for un-costed claims was caught in the browser and is now gated on
+  having estimate lines (theft keeps its IDV card). The customer agent's
+  damaged-parts accumulation, correction handling and known-fields follow-up
+  context are covered by new scripted tests; the ops assistant's rules
+  grounding (`rules_lookup`, 28 sections) and claim-context anchoring are
+  tested with a scripted model. Live Gemini re-run was blocked by the key's
+  exhausted daily quota (hard 429) — the previous sprint's live tool-calling
+  rounds plus this sprint's scripted tests stand in; graceful degradation was
+  re-verified live and in the browser (friendly error, session survives,
+  no simulated answer). 195/195 tests; both builds clean; DB reset to seed.
 - 2026-12-12 (S13): provider abstraction verified both ways. Gemini live
   (real key from the environment): trivial chat OK; the customer agent ran a
   real 3-tool round (verify_policy / find_garage / document_requirements,

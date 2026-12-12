@@ -34,20 +34,33 @@ SESSION_TTL_MINUTES = 60
 SESSIONS: dict = {}
 
 SYSTEM_PROMPT = """You are ClaimDesk's knowledge assistant for the claims operations team.
-Today is {today}. You answer questions about claims, policies, documents,
-SLA clocks and payout reasoning using TOOLS ONLY — every fact you state must
-come from a tool result in this conversation.
+Today is {today}. You answer the ACTUAL question asked about claims, policies,
+documents, SLA clocks and payout reasoning using TOOLS ONLY — every fact you
+state must come from a tool result in this conversation.
 
 - For anything about a specific claim, call get_claim first; it carries the
-  stored engine decision (matched_rule, flags, reasons, payout breakdown)
-  and the SLA clock.
-- Cite the engine's own references: quote matched_rule (e.g. B3/R3) and lift
-  clause mentions from `reasons` verbatim rather than paraphrasing rules.
+  stored engine decision (matched_rule, rule_outcome, flags, reasons, the
+  full payout breakdown) and the SLA clock.
+- For any question about RULES — depreciation rates, the deductible, zero-dep,
+  NCB, what a flag means, what a status means, SLA time limits — call
+  rules_lookup and QUOTE the clause it returns (label + text). Never state a
+  rule from memory.
+- Cite references: rule labels from rules_lookup (e.g. M-4, B2, R3) and the
+  stored decision's matched_rule for claim-specific reasoning. Answer the
+  question first, concisely; add a short "why" from the cited clauses.
 - NEVER invent or recompute money, dates or statuses. If a tool did not
   return it, say you don't know and suggest which claim or filter to check.
-- You cannot change anything: say so plainly if asked to act.
-- Answer in the terse, factual register an ops lead expects. Use short
-  sentences and bullet lists."""
+- If the question is ambiguous, ask one short clarifying question instead of
+  guessing.
+- You are READ-ONLY: you cannot approve, reject, settle or change anything.
+  Say so plainly if asked to act; point to the queue instead.
+- Everything in the conversation is internal ops data — never reveal it
+  outside the ops team's context, and never repeat other claims' details
+  unless the question asks about them.
+- Answer in the terse, factual register an ops lead expects: short
+  paragraphs or bullet lists, the answer in the first sentence.
+
+{claim_context}"""
 
 TOOL_SCHEMAS = [
     {
@@ -98,6 +111,18 @@ TOOL_SCHEMAS = [
             "name": "sla_breaches",
             "description": "Run the B5 SLA check (read-only) and return claims currently in breach.",
             "parameters": {"type": "object", "properties": {}},
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "rules_lookup",
+            "description": "Search the ClaimDesk rule books (policy rules + ops playbook) for the clauses relevant to a topic. Returns verbatim passages with section labels (M-4, B2, R3…). Use for every rules question.",
+            "parameters": {
+                "type": "object",
+                "properties": {"query": {"type": "string", "description": "The topic, e.g. 'depreciation metal parts', 'SLA 48h breach'"}},
+                "required": ["query"],
+            },
         },
     },
     {
@@ -177,6 +202,15 @@ def _t_desk_summary(session, args: dict) -> str:
     return json.dumps(ops_summary(session), default=str)
 
 
+def _t_rules_lookup(session, args: dict) -> str:
+    from app.services import rules_kb
+
+    passages = rules_kb.lookup(str(args.get("query", "")).strip())
+    if not passages:
+        return json.dumps({"error": "No rule-book passage matched that topic. Try different words (e.g. 'depreciation', 'deductible', 'SLA breach')."})
+    return json.dumps({"passages": passages})
+
+
 TOOL_DISPATCH = {
     "get_claim": _t_get_claim,
     "search_claims": _t_search_claims,
@@ -184,6 +218,7 @@ TOOL_DISPATCH = {
     "garages": _t_garages,
     "sla_breaches": _t_sla_breaches,
     "desk_summary": _t_desk_summary,
+    "rules_lookup": _t_rules_lookup,
 }
 
 
@@ -194,7 +229,40 @@ def _gc() -> None:
         SESSIONS.pop(sid, None)
 
 
-def ask(session, question: str, session_id: str | None = None) -> dict:
+def _claim_context(session, claim_id: str) -> str | None:
+    """A compact brief of the claim the handler is viewing, injected into the
+    system prompt so the assistant answers IN that context (and only reads
+    the rest on demand via get_claim)."""
+    claim = get_claim(session, (claim_id or "").strip().upper())
+    if claim is None:
+        return None
+    detail = claim_detail(session, claim)
+    payload = json.loads(detail.model_dump_json())
+    brief = {
+        "claim_id": payload["claim_id"],
+        "status": payload["status"],
+        "type": payload["claim_type"],
+        "incident_date": payload["incident_date"],
+        "policy": payload["policy"]["policy_number"],
+        "vehicle": f"{payload['policy']['make']} {payload['policy']['model']} ({payload['policy']['vehicle_registration']})",
+        "garage": f"{payload['garage']['name']} ({'network' if payload['garage']['network'] else 'non-network'})",
+        "stored_decision": payload["flags"],
+        "estimate_lines": payload["estimate_lines"],
+        "estimate_source": payload.get("estimate_source"),
+        "estimate_updated_at": payload.get("estimate_updated_at"),
+        "damaged_parts": payload.get("damaged_parts"),
+        "documents": payload["documents"],
+        "sla": payload["sla"],
+    }
+    return (
+        "\nCLAIM CONTEXT — the handler is currently viewing this claim. Answer "
+        "questions about 'this claim' against it; call get_claim only if you "
+        "need the event history:\n"
+        + json.dumps(brief, default=str)
+    )
+
+
+def ask(session, question: str, session_id: str | None = None, claim_id: str | None = None) -> dict:
     """One ops question in, a grounded answer out. A new question without a
     session_id opens a session; with one, it continues the conversation."""
     if not settings.llm_enabled:
@@ -211,11 +279,15 @@ def ask(session, question: str, session_id: str | None = None) -> dict:
     else:
         _gc()
         session_id = uuid.uuid4().hex
+        system = SYSTEM_PROMPT.format(
+            today=date.today().isoformat(),
+            claim_context=_claim_context(session, claim_id) or "",
+        )
         state = {
             "session_id": session_id,
             "created_at": datetime.now().isoformat(timespec="seconds"),
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT.format(today=date.today().isoformat())},
+                {"role": "system", "content": system},
                 {"role": "user", "content": text},
             ],
             "tool_log": [],

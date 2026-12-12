@@ -24,19 +24,22 @@ def list_claims(
     claim_type: ClaimTypeFilter | None = None,
     policy_number: str | None = Query(default=None, max_length=64),
     q: str | None = Query(default=None, max_length=100),
+    needs_estimate: bool | None = Query(default=None),
     sort: ClaimSortField = "created_at",
     order: ClaimSortOrder = "desc",
     limit: int = Query(default=100, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     session: Session = Depends(get_session),
 ):
-    """Claims queue with the filters and sorting an ops person needs (§3.2)."""
+    """Claims queue with the filters and sorting an ops person needs (§3.2).
+    needs_estimate=true is the garage-assessment worklist."""
     return claim_service.list_claims(
         session,
         status=status,
         claim_type=claim_type,
         policy_number=policy_number,
         q=q,
+        needs_estimate=needs_estimate,
         sort=sort,
         order=order,
         limit=limit,
@@ -101,6 +104,13 @@ def update_estimate(claim_id: str, body: EstimateUpdateRequest, session: Session
         return claim_service.update_estimate(session, claim_id, body)
     except LookupError:
         raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
+    except ValueError as exc:
+        if str(exc) == "claim_finalised":
+            raise HTTPException(
+                status_code=409,
+                detail="This claim is finalised (settled, rejected or auto-closed). Reopen it via a status change first.",
+            ) from exc
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post("/{claim_id}/ncb-decision")

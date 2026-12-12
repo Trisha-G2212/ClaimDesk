@@ -317,16 +317,23 @@ function NotificationsSection({ detail }) {
   )
 }
 
-/** Ops repair assessment (Level 3): edit the itemised estimate; saving
- * re-runs the deterministic engine server-side — status, flags and payout
- * update in one transaction and the audit trail records the change. */
+/** Ops repair assessment: edit the itemised estimate; saving re-runs the
+ *  deterministic engine server-side — status, flags and payout update in
+ *  one transaction and the audit trail records the change. Shows the
+ *  reported scope (damaged parts, garage) so the handler prices the same
+ *  work, and keeps the history of every saved revision. */
 function EstimateEditor({ detail, saving, run }) {
   const [rows, setRows] = useState(
     detail.estimate_lines.map((line) => ({ part: line.part, part_type: line.part_type, amount_inr: line.amount_inr })),
   )
   const [note, setNote] = useState('')
+  const [source, setSource] = useState(detail.estimate_source || 'garage_manual')
   const [open, setOpen] = useState(false)
   const gross = rows.reduce((sum, r) => sum + (Number(r.amount_inr) || 0), 0)
+  const reported = detail.damaged_parts || []
+  const revisions = detail.estimate_revisions || []
+  const lastRevision = revisions[revisions.length - 1]
+  const locked = TERMINAL_STATUSES.includes(detail.status)
 
   function setRow(index, patch) {
     setRows((rs) => rs.map((row, i) => (i === index ? { ...row, ...patch } : row)))
@@ -337,17 +344,45 @@ function EstimateEditor({ detail, saving, run }) {
       .filter((r) => r.part.trim() && Number(r.amount_inr) > 0)
       .map((r) => ({ part: r.part.trim(), part_type: r.part_type, amount_inr: Math.round(Number(r.amount_inr)) }))
     run(async () => {
-      await updateEstimate(detail.claim_id, lines, note)
+      await updateEstimate(detail.claim_id, lines, note, source)
       setOpen(false)
       setNote('')
     })
   }
 
+  const reportedScope = (
+    <div className="est-context">
+      <p className="est-context-title">Reported scope</p>
+      <p className="est-context-line">
+        {reported.length > 0 ? (
+          reported.map((part) => (
+            <span key={part} className="est-part-chip">{part}</span>
+          ))
+        ) : (
+          <span className="est-context-muted">no damaged components recorded at filing</span>
+        )}
+      </p>
+      <p className="est-context-line">
+        Garage: <strong>{detail.garage.name}</strong>{' '}
+        <span className={detail.garage.network ? 'net net-yes' : 'net net-no'}>
+          {detail.garage.network ? 'network' : 'non-network'}
+        </span>
+      </p>
+    </div>
+  )
+
   if (!open) {
     return (
       <>
+        {reportedScope}
         {rows.length === 0 ? (
-          <p className="section-empty">No estimate lines yet — enter the garage's itemised quote.</p>
+          <div className="est-awaiting">
+            <Icon name="wrench" size={18} />
+            <p>
+              Awaiting garage assessment — no estimate on record. The customer sees
+              a provisional figure only; the payable amount is set once this quote is entered.
+            </p>
+          </div>
         ) : (
           <table className="lines">
             <thead>
@@ -364,28 +399,67 @@ function EstimateEditor({ detail, saving, run }) {
             </tbody>
             <tfoot>
               <tr>
-                <th scope="row" colSpan={2}>Gross total</th>
+                <th scope="row" colSpan={2}>Garage estimate (gross)</th>
                 <td className="num mono">{inr(gross)}</td>
               </tr>
               {detail.estimated_payable_inr != null ? (
                 <tr className="payable">
-                  <th scope="row" colSpan={2}>Recorded payable</th>
+                  <th scope="row" colSpan={2}>Insurance estimated payout</th>
                   <td className="num mono">{inr(detail.estimated_payable_inr)}</td>
                 </tr>
               ) : null}
             </tfoot>
           </table>
         )}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>
-          {rows.length === 0 ? 'Enter estimate' : 'Edit estimate'} <Icon name="arrow" size={14} />
+        {lastRevision ? (
+          <p className="est-revision-note">
+            {revisions.length} saved revision{revisions.length === 1 ? '' : 's'} · last{' '}
+            <span className="mono">{datetime(lastRevision.at)}</span> · source {words(lastRevision.source)}
+          </p>
+        ) : null}
+        {revisions.length > 1 ? (
+          <details className="est-revisions">
+            <summary>Revision history</summary>
+            <ol className="timeline">
+              {[...revisions].reverse().map((rev, i) => (
+                <li key={`${rev.at}-${i}`} className="timeline-item">
+                  <p className="timeline-meta">
+                    <span className="mono">{datetime(rev.at)}</span>
+                    <span className="actor actor-ops">{words(rev.source)}</span>
+                    <span className="timeline-kind">
+                      {rev.lines} line{rev.lines === 1 ? '' : 's'} · gross {inr(rev.gross_inr)} → payable{' '}
+                      {inr(rev.payable_inr)}
+                    </span>
+                  </p>
+                  {rev.matched_rule ? <p className="timeline-note mono">{rev.matched_rule}</p> : null}
+                  {rev.note ? <p className="timeline-note">{rev.note}</p> : null}
+                </li>
+              ))}
+            </ol>
+          </details>
+        ) : null}
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm"
+          onClick={() => {
+            setSource(detail.estimate_source || 'garage_manual')
+            setOpen(true)
+          }}
+          disabled={locked}
+        >
+          {rows.length === 0 ? 'Record garage estimate' : 'Edit estimate'} <Icon name="arrow" size={14} />
         </button>
+        {locked ? (
+          <p className="est-locked">Claim finalised — estimates are locked. Reopen via a status change first.</p>
+        ) : null}
       </>
     )
   }
 
   return (
     <div className="est-editor">
-      {rows.length === 0 ? <p className="est-hint">Add each line from the garage's quote. Saving re-runs the rules engine — status and payout update immediately.</p> : null}
+      {reportedScope}
+      <p className="est-hint">Add each line from the garage's quote. Saving re-runs the rules engine — status and payout update immediately.</p>
       {rows.map((row, i) => (
         <div className="est-row" key={i}>
           <input
@@ -412,15 +486,31 @@ function EstimateEditor({ detail, saving, run }) {
           </button>
         </div>
       ))}
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows((rs) => [...rs, { part: '', part_type: 'metal', amount_inr: '' }])}>
-        + Add line
-      </button>
+      <div className="est-editor-foot">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows((rs) => [...rs, { part: '', part_type: 'metal', amount_inr: '' }])}>
+          + Add line
+        </button>
+        <label className="est-source">
+          <span>Assessment source</span>
+          <select className="control" value={source} onChange={(e) => setSource(e.target.value)}>
+            <option value="garage_manual">Garage quote — entered</option>
+            <option value="garage_email">Garage email</option>
+            <option value="garage_phone">Garage phone</option>
+            <option value="workshop_portal">Workshop portal import</option>
+          </select>
+        </label>
+      </div>
       <input
         className="control"
         placeholder="Optional note for the audit trail…"
         value={note}
         onChange={(e) => setNote(e.target.value)}
       />
+      <div className="est-totals" aria-live="polite">
+        <span>Garage estimate <strong className="mono">{inr(gross)}</strong></span>
+        <span className="est-totals-sep" aria-hidden="true">→</span>
+        <span>after depreciation + deductible, the engine sets the payout</span>
+      </div>
       <div className="est-actions">
         <button type="button" className="btn btn-primary" onClick={save} disabled={saving || rows.every((r) => !r.part.trim())}>
           {saving ? 'Re-running engine…' : `Save & recalculate (${inr(gross)} gross)`}
@@ -432,6 +522,9 @@ function EstimateEditor({ detail, saving, run }) {
     </div>
   )
 }
+
+// Closed claims lock their money history (mirrors app.domain.TERMINAL_STATUSES).
+const TERMINAL_STATUSES = ['SETTLED', 'REJECTED', 'AUTO_CLOSED']
 
 // Part types exactly as the engine's M-4 vocabulary (app.domain.PART_TYPES).
 const PART_TYPES = ['plastic', 'rubber', 'fibreglass', 'glass', 'paint', 'labour', 'metal']

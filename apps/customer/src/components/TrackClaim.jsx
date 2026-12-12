@@ -188,7 +188,13 @@ function ClaimStatus({ claim, onRefresh }) {
         />
       ) : null}
 
-      {breakdown ? <PayoutCard breakdown={breakdown} /> : null}
+      {/* A payout number is only meaningful once there is something to
+          price: without estimate lines (assessment still at the garage) the
+          engine's ₹0 is a floor, not an offer — show the awaiting state
+          instead. Theft is priced from the IDV, so its card always shows. */}
+      {breakdown && (claim.estimate_lines?.length > 0 || claim.claim_type === 'theft') ? (
+        <PayoutCard breakdown={breakdown} />
+      ) : null}
 
       {claim.estimate_lines?.length > 0 ? (
         <section className="status-section">
@@ -218,7 +224,29 @@ function ClaimStatus({ claim, onRefresh }) {
             </p>
           ) : null}
         </section>
-      ) : null}
+      ) : claim.claim_type !== 'theft' ? (
+        /* No estimate yet is NOT ₹0 — say plainly what is happening instead
+           of showing an empty number (assessment is a garage + ops job). */
+        <section className="status-section">
+          <h3>Repair estimate</h3>
+          <div className="awaiting-box">
+            <p className="awaiting-title">Awaiting garage assessment</p>
+            <p>
+              Your claim is with <strong>{claim.garage?.name || 'the network garage'}</strong>. Once their
+              itemised quote is in, our team works out the exact payout from your policy terms — it
+              appears here the moment it's ready. No action needed from you.
+            </p>
+          </div>
+        </section>
+      ) : (
+        <section className="status-section">
+          <h3>Payout</h3>
+          <p className="reassure">
+            Theft claims are settled against your policy's insured value minus the deductible — no
+            repair estimate is needed.
+          </p>
+        </section>
+      )}
 
       <section className="status-section">
         <h3>Your claim's journey so far</h3>

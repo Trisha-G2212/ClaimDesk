@@ -67,6 +67,12 @@ class Claim(SQLModel, table=True):
     created_at: str
     status_updated_at: str
     reminders_sent: int = Field(default=0)  # B5/S1: REMINDERs sent for this claim
+    # Level 3 sprint: damaged components the customer/AI reported (names only,
+    # never costs), and the ops assessment bookkeeping.
+    damaged_parts: Optional[list] = Field(default=None, sa_column=Column(JSON, nullable=True))
+    estimate_source: Optional[str] = None  # e.g. "garage_manual" (ops-entered)
+    estimate_updated_at: Optional[str] = None
+    estimate_revisions: Optional[list] = Field(default=None, sa_column=Column(JSON, nullable=True))
 
     policy: Policy = Relationship(back_populates="claims")
     garage: Garage = Relationship(back_populates="claims")

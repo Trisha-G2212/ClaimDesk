@@ -1,4 +1,4 @@
-/* ClaimDesk Customer — the same ledger identity, softer voice:
+/* ClaimDesk Customer â€” the same ledger identity, softer voice:
    ivory page, sage hero, serif headlines, one calm column. */
 
 .shell {
@@ -53,7 +53,7 @@
   overflow: hidden;
 }
 
-/* one oversized line-art car, printed into the paper — depth without glow */
+/* one oversized line-art car, printed into the paper â€” depth without glow */
 .landing-ghost {
   position: absolute;
   right: -70px;
@@ -724,7 +724,7 @@ textarea.control {
   color: var(--ink-500);
 }
 
-/* type cards — selection reads as a printed tick, not a checkbox widget */
+/* type cards â€” selection reads as a printed tick, not a checkbox widget */
 
 .type-grid {
   display: grid;
@@ -967,7 +967,7 @@ textarea.control {
 
 /* review */
 
-/* review — ledger rows with hairlines, like the ops facts table */
+/* review â€” ledger rows with hairlines, like the ops facts table */
 
 .review-facts {
   margin-top: var(--space-4);
@@ -996,7 +996,7 @@ textarea.control {
 
 /* confirmation */
 
-/* confirmation — a stamped receipt, not a generic success panel */
+/* confirmation â€” a stamped receipt, not a generic success panel */
 
 .confirmation {
   margin-top: var(--space-7);
@@ -1268,7 +1268,7 @@ textarea.control {
 
 @media (max-width: 720px) {
   /* Mobile-first ergonomics: 16px inputs (prevents iOS focus zoom), 44px
-     touch targets, tighter tables — comfortable from 360px up. */
+     touch targets, tighter tables â€” comfortable from 360px up. */
   .control {
     font-size: 1rem;
     padding: 12px 14px;
@@ -1451,7 +1451,7 @@ textarea.control {
 
 .pd-chip.is-yes { background: var(--sage-wash); border-color: var(--sage); color: var(--forest); }
 
-/* ring card: settled share of all claims (svg class `pd-ring` — `.ring` is the landing art) */
+/* ring card: settled share of all claims (svg class `pd-ring` â€” `.ring` is the landing art) */
 .pd-card-ring {
   grid-template-columns: auto 1fr;
   column-gap: var(--space-3);
@@ -1580,7 +1580,7 @@ textarea.control {
 .nav-bubble .bubble {
   width: 62px;
   height: 62px;
-  border-radius: 20px; /* squircle — distinguishes nav from the round type bubbles */
+  border-radius: 20px; /* squircle â€” distinguishes nav from the round type bubbles */
   border: 1px solid var(--line-strong);
   background: var(--paper-raised);
   color: var(--forest);
@@ -1942,4 +1942,99 @@ textarea.control {
 @media (max-width: 720px) {
   .ai-draft-grid { grid-template-columns: 1fr; }
   .ai-msg { max-width: 95%; }
+}
+
+/* ===== S14: AI workspace — conversation beside the live draft ============= */
+
+.ai { max-width: 1200px; }
+.ai-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: var(--space-6); align-items: start;
+}
+.ai-chat { display: grid; gap: var(--space-4); min-width: 0; }
+.ai-thread { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-3); }
+.ai-side { position: sticky; top: var(--space-6); display: grid; gap: var(--space-4); }
+
+.ai-dots {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--emerald); margin-right: 7px; vertical-align: 1px;
+  animation: ai-pulse 1s ease-in-out infinite;
+}
+@keyframes ai-pulse { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+
+.ai-draft-empty {
+  display: grid; gap: var(--space-2); justify-items: start;
+  border: 1px dashed var(--line-strong); border-radius: 16px;
+  padding: var(--space-6) var(--space-5); color: var(--ink-700);
+  background: var(--paper-raised);
+}
+.ai-draft-empty svg { color: var(--emerald); }
+.ai-draft-empty-title { margin: 0; font-weight: 700; font-size: var(--text-lg); }
+.ai-draft-empty-sub { margin: 0; font-size: var(--text-sm); color: var(--ink-500); line-height: 1.55; }
+
+.ai-progress {
+  height: 6px; border-radius: 999px; background: var(--sage-wash);
+  border: 1px solid var(--line); overflow: hidden;
+}
+.ai-progress span {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--grad-lime); transition: width 400ms var(--ease);
+}
+.ai-subblock { display: grid; gap: var(--space-2); }
+.ai-field-note { font-weight: 500; color: var(--ink-500); }
+.ai-part-input {
+  border: 1px dashed var(--line-strong); background: none; border-radius: 999px;
+  padding: 4px 12px; font: inherit; font-size: var(--text-xs); color: var(--ink-900);
+  min-width: 110px;
+}
+.ai-part-input:focus { outline: 2px solid var(--emerald); outline-offset: 1px; }
+.ai-chip-x {
+  border: none; background: none; cursor: pointer; padding: 0 0 0 6px;
+  color: inherit; opacity: 0.65; font-size: var(--text-xs);
+}
+.ai-chip-x:hover { opacity: 1; }
+
+.ai-journey {
+  list-style: none; margin: 0 0 var(--space-4); padding: 0;
+  display: flex; flex-wrap: wrap; gap: var(--space-3); counter-reset: jstep;
+}
+.ai-journey li {
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  font-size: var(--text-sm); color: var(--ink-500);
+}
+.ai-journey li.is-done { color: var(--forest); font-weight: 600; }
+.j-dot {
+  display: inline-grid; place-items: center; width: 26px; height: 26px;
+  border-radius: 50%; border: 1px solid var(--line-strong);
+  background: var(--paper-raised); color: var(--ink-500);
+}
+.ai-journey li.is-done .j-dot {
+  background: var(--forest); border-color: var(--forest); color: #e9f2ec;
+}
+
+@media (max-width: 980px) {
+  .ai-grid { grid-template-columns: 1fr; }
+  .ai-side { position: static; }
+}
+
+/* S14: quick-start chips under the assistant's opening line */
+.ai-quickstart { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.ai-quickstart-chip {
+  font: inherit; font-size: var(--text-xs); cursor: pointer;
+  padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line-strong);
+  background: var(--paper-raised); color: var(--ink-700);
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.ai-quickstart-chip:hover { border-color: var(--emerald); background: var(--sage-wash); color: var(--forest); }
+
+/* S14: awaiting-garage-assessment state on the tracking page */
+.awaiting-box {
+  padding: var(--space-4) var(--space-5); border-radius: 14px;
+  border: 1px dashed var(--line-strong); background: var(--paper-raised);
+  color: var(--ink-700); font-size: var(--text-md); line-height: 1.55;
+}
+.awaiting-box p { margin: 0; }
+.awaiting-title {
+  font-weight: 700; color: var(--forest); margin-bottom: var(--space-1) !important;
+  display: flex; align-items: center; gap: var(--space-2);
 }

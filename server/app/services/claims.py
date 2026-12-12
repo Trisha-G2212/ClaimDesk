@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, or_, select
 
 from app.db.models import Claim, ClaimDocument, ClaimEvent, EstimateLine, Garage, Policy
-from app.domain import APPROVED_STATUSES
+from app.domain import APPROVED_STATUSES, TERMINAL_STATUSES
 from app.schemas import (
     ClaimCreateRequest,
     ClaimDetail,
@@ -41,6 +41,7 @@ def claim_summary(session: Session, claim: Claim) -> ClaimSummary:
         },
         policy=claim.policy,
         garage=claim.garage,
+        has_estimate=bool(claim.estimate_lines),
     )
 
 
@@ -58,6 +59,10 @@ def claim_detail(session: Session, claim: Claim) -> ClaimDetail:
         events=claim.events,
         notifications=claim.notifications,
         sla=sla_engine.sla_deadlines(claim, breach_rows),
+        damaged_parts=list(claim.damaged_parts or []),
+        estimate_source=claim.estimate_source,
+        estimate_updated_at=claim.estimate_updated_at,
+        estimate_revisions=list(claim.estimate_revisions or []),
     )
 
 
@@ -75,6 +80,12 @@ def update_estimate(session: Session, claim_id: str, request: EstimateUpdateRequ
         claim = _get_or_404(session, claim_id)
     except KeyError:
         raise LookupError(f"claim '{claim_id}' not found")
+
+    # Finalised claims are closed history: an estimate change would silently
+    # rewrite what was already paid or refused. A deliberate reopen goes
+    # through the status change first (audited), never through this path.
+    if claim.status in TERMINAL_STATUSES:
+        raise ValueError("claim_finalised")
 
     policy = session.get(Policy, claim.policy_id)
     garage = session.get(Garage, claim.garage_id)
@@ -118,6 +129,25 @@ def update_estimate(session: Session, claim_id: str, request: EstimateUpdateRequ
 
     previous = claim.status
     now = _now()
+    gross = sum(line.amount_inr for line in request.lines)
+    # Revision log: every save appends a snapshot, so what the garage quoted
+    # and what the engine decided at each point survives (assessment source,
+    # timestamp, money) even after the lines themselves are replaced.
+    revisions = list(claim.estimate_revisions or [])
+    revisions.append(
+        {
+            "at": now,
+            "source": request.source,
+            "lines": len(request.lines),
+            "gross_inr": gross,
+            "payable_inr": result.payout_inr,
+            "matched_rule": result.matched_rule,
+            "note": (request.note or "").strip() or None,
+        }
+    )
+    claim.estimate_revisions = revisions
+    claim.estimate_source = request.source
+    claim.estimate_updated_at = now
     for line in list(claim.estimate_lines):
         session.delete(line)
     for line in request.lines:
@@ -133,8 +163,8 @@ def update_estimate(session: Session, claim_id: str, request: EstimateUpdateRequ
             kind="ESTIMATE_UPDATED",
             from_status=previous,
             to_status=result.status,
-            note=request.note
-            or f"Repair estimate updated: {len(request.lines)} line(s), engine re-run → {result.matched_rule}.",
+            note=(request.note or "").strip()
+            or f"Garage estimate recorded ({request.source}): {len(request.lines)} line(s), gross {gross} INR, engine re-run {result.matched_rule} -> payable {result.payout_inr} INR.",
             created_at=now,
         )
     )
@@ -206,13 +236,16 @@ def list_claims(
     claim_type: str | None = None,
     policy_number: str | None = None,
     q: str | None = None,
+    needs_estimate: bool | None = None,
     sort: str = "created_at",
     order: str = "desc",
     limit: int = 100,
     offset: int = 0,
 ) -> list[ClaimSummary]:
     """Queue query. Filters combine with AND; q searches claim id, policy
-    number and vehicle registration (what an ops person actually has at hand)."""
+    number and vehicle registration (what an ops person actually has at hand).
+    needs_estimate=True selects the garage-assessment worklist: claims with
+    no estimate lines yet (repair costs deferred to the garage)."""
     statement = select(Claim).join(Policy)
     if status:
         statement = statement.where(Claim.status == status)
@@ -229,6 +262,19 @@ def list_claims(
                 Policy.vehicle_registration.ilike(needle),
             )
         )
+    if needs_estimate is not None:
+        from sqlmodel import func
+
+        line_count = (
+            select(func.count(EstimateLine.id))
+            .where(EstimateLine.claim_id == Claim.id)
+            .correlate(Claim)
+            .scalar_subquery()
+        )
+        if needs_estimate:
+            statement = statement.where(line_count == 0)
+        else:
+            statement = statement.where(line_count > 0)
 
     sort_column = {
         "created_at": Claim.created_at,
@@ -359,6 +405,7 @@ def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimTriageRe
             status=result.status,
             flags=result.decision,  # flags, matched rule, reasoning, payout breakdown
             estimated_payable_inr=result.payout_inr,
+            damaged_parts=list(request.damaged_parts) if request.damaged_parts else None,
             created_at=now,
             status_updated_at=now,
         )

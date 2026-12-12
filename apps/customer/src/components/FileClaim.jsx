@@ -15,6 +15,7 @@ const EMPTY_FORM = {
   claim_type: '',
   incident_date: '',
   description: '',
+  damaged_parts_text: '',
   garage_id: null,
   documents: [],
   estimate_lines: [],
@@ -103,6 +104,11 @@ export default function FileClaim({ onTracked, onPolicyDashboard, initialPolicy 
                   description: form.description,
                   garage_id: form.garage_id,
                   documents: form.documents,
+                  damaged_parts: String(form.damaged_parts_text || '')
+                    .split(/[,;\n]/)
+                    .map((p) => p.trim())
+                    .filter(Boolean)
+                    .slice(0, 12),
                   estimate_lines: form.defer_to_garage ? [] : form.estimate_lines,
                 })
                 setConfirmed(result)
@@ -258,6 +264,16 @@ function IncidentStep({ form, update, onNext, onBack }) {
             value={form.description}
             onChange={(e) => update({ description: e.target.value })}
             required
+          />
+        </label>
+
+        <label className="field">
+          <span>Damaged components <small className="field-help">optional — names only, e.g. rear bumper, tail lamp</small></span>
+          <input
+            className="control"
+            placeholder="e.g. rear bumper, left tail lamp"
+            value={form.damaged_parts_text || ''}
+            onChange={(e) => update({ damaged_parts_text: e.target.value })}
           />
         </label>
 

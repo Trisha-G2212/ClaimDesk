@@ -19,7 +19,35 @@ def get_engine() -> Engine:
             connect_args={"check_same_thread": False},  # SQLite: FastAPI threadpool
         )
         SQLModel.metadata.create_all(_engine)
+        _migrate(_engine)
     return _engine
+
+
+# Columns added after a database file already exists: create_all only makes
+# missing TABLES, so late columns are added here idempotently.
+_LATE_COLUMNS: dict[str, list[tuple[str, str]]] = {
+    "claims": [
+        ("damaged_parts", "JSON"),
+        ("estimate_source", "TEXT"),
+        ("estimate_updated_at", "TEXT"),
+        ("estimate_revisions", "JSON"),
+    ],
+}
+
+
+def _migrate(engine: Engine) -> None:
+    """Add columns that pre-existing databases are missing (SQLite ALTER)."""
+    from sqlalchemy import text
+
+    with engine.connect() as conn:
+        for table, columns in _LATE_COLUMNS.items():
+            existing = {row[1] for row in conn.execute(text(f"PRAGMA table_info({table})"))}
+            if not existing:
+                continue  # table itself is new; create_all handled it
+            for name, col_type in columns:
+                if name not in existing:
+                    conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {col_type}"))
+        conn.commit()
 
 
 def reset_engine_cache() -> None:

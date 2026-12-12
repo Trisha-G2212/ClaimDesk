@@ -61,6 +61,7 @@ def ops_summary(session: Session) -> dict:
         "total": len(claims),
         "active": len(claims) - terminal,
         "needs_review": sum(by_status[s] for s in REVIEW_STATUSES),
+        "pending_assessment": sum(1 for c in claims if not c.estimate_lines),
         "fast_track": by_status.get("FAST_TRACK_APPROVED", 0),
         "docs_pending": by_status.get("DOCS_PENDING", 0),
         "settled": by_status.get("SETTLED", 0),

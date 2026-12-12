@@ -56,11 +56,13 @@ class DraftUpdateRequest(BaseModel):
     incident_date: str | None = Field(default=None, max_length=10)
     garage_query: str | None = Field(default=None, max_length=120)
     documents: list[str] | None = None
+    damaged_parts: list[str] | None = None
 
 
 class OpsAskRequest(BaseModel):
     question: str = Field(min_length=1, max_length=4000)
     session_id: str | None = Field(default=None, max_length=64)
+    claim_id: str | None = Field(default=None, max_length=16)
 
 
 def _guard_enabled() -> None:
@@ -148,7 +150,7 @@ def ops_ask(request: OpsAskRequest, session: Session = Depends(get_session)):
     attached. No write tool exists; the assistant cannot change a claim."""
     _guard_enabled()
     try:
-        return ops_agent.ask(session, request.question, request.session_id)
+        return ops_agent.ask(session, request.question, request.session_id, claim_id=request.claim_id)
     except agent_service.AgentError as exc:
         code = {"SESSION_NOT_FOUND": 404, "EMPTY_MESSAGE": 422}.get(exc.code, 400)
         raise HTTPException(status_code=code, detail=exc.message) from exc

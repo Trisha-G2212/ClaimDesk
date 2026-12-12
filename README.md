@@ -58,21 +58,30 @@ Base URL: `http://localhost:8000` · interactive docs at `/docs`
   number or mismatched registration → 404 (no policy enumeration).
 - **GET /api/garages** — list garages with network (cashless) flag.
 - **GET /api/claims** — ops queue. Query params: `q` (ID/policy/registration),
-  `status`, `type`, `sort` (`newest|oldest|incident|status|id`), `limit`.
-  Response: queue rows with status, type, garage, network tag.
+  `status`, `type`, `needs_estimate` (`true` = the garage-assessment
+  worklist: claims with no costed estimate yet), `sort`
+  (`newest|oldest|incident|status|id`), `limit`.
+  Response: queue rows with status, type, garage, network tag,
+  `has_estimate`.
 - **POST /api/claims** — file a claim.
   Request body: `{"policy_number","vehicle_registration","claim_type",
   "incident_date","description","garage_id","documents":[...],
+  "damaged_parts":["rear bumper",...],
   "estimate_lines":[{"part","part_type","amount_inr"}]}` (lines may be empty —
-  defer to garage). Response `201`: claim with tracking ID `CL-####`.
+  defer to garage; damaged parts are names only, never costs).
+  Response `201`: claim with tracking ID `CL-####`.
 - **GET /api/claims/{id}** — full claim detail: policy, garage, documents
-  (required ∪ provided), estimate lines, and the full event history.
+  (required ∪ provided), estimate lines, damaged parts, estimate
+  source/timestamp/revision history, and the full event history.
 - **PATCH /api/claims/{id}/status** — change status, optional note.
   Request body: `{"status":"DOCS_PENDING","note":"..."}` → audited event.
 - **POST /api/claims/{id}/notes** — add an ops note → audited event.
 - **PATCH /api/claims/{id}/estimate** *(Level 3)* — ops repair assessment:
-  replace the itemised estimate; the deterministic engine re-triages the
-  claim (status, flags, payout) in one audited transaction.
+  replace the itemised estimate (`lines`, `note`,
+  `source`: `garage_manual|garage_email|garage_phone|workshop_portal`);
+  the deterministic engine re-triages the claim (status, flags, payout) in
+  one audited transaction. Every save appends a revision snapshot. Finalised
+  claims (settled/rejected/auto-closed) are locked: `409`.
 - **POST /api/agent/draft** *(Level 3)* — the claim-filing assistant. The
   customer's own words (+ optional document attachments the model reads)
   in, a structured claim draft out: what we extracted, what's still missing,
@@ -89,9 +98,11 @@ Base URL: `http://localhost:8000` · interactive docs at `/docs`
   write path as `POST /api/claims`. One-shot; refuses (409) unless the
   customer confirmed first. The model can never set that flag.
 - **POST /api/agent/ops/ask** *(Level 3)* — "Ask ClaimDesk AI" for ops:
-  grounded, read-only answers about claims, documents, SLA and payouts,
-  with the engine's own rule citations and the tool log attached. No write
-  tool exists.
+  grounded, read-only answers about claims, documents, SLA and payouts.
+  Send `claim_id` to anchor the conversation on the claim the handler is
+  viewing; the model can call `rules_lookup` to quote the policy rules and
+  ops playbook verbatim (M-4 depreciation, R-routes, SLA clocks…). Citations
+  and the tool log come back with every answer. No write tool exists.
 
 Both AI features run on a configurable provider: `ACKO_LLM_PROVIDER=acko`
 (the buildathon OpenAI-compatible gateway) or `gemini` (Google, supports
