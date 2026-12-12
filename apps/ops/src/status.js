@@ -29,3 +29,12 @@ export const STATUS_META = {
 }
 
 export const CLAIM_TYPES = ['accident', 'theft', 'flood', 'glass']
+
+// Statuses a human must act on (B3): the queue accents these and the detail
+// desk opens with a review banner. Data the rules define, not a UI invention.
+export const REVIEW_STATUSES = [
+  'MANUAL_REVIEW',
+  'SENIOR_REVIEW',
+  'CUSTOMER_CONFIRMATION_PENDING',
+  'REJECT_RECOMMENDED',
+]

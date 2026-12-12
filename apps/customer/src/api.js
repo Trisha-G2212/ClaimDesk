@@ -47,6 +47,14 @@ export const createClaim = (payload) =>
 
 export const fetchClaim = (claimId) => request(`/api/claims/${encodeURIComponent(claimId)}`)
 
+/** The customer's answer to the NCB advisory (R6): PROCEED continues the
+ * claim, WITHDRAW closes it with the no-claim bonus preserved. */
+export const submitNcbDecision = (claimId, decision) =>
+  request(`/api/claims/${encodeURIComponent(claimId)}/ncb-decision`, {
+    method: 'POST',
+    body: JSON.stringify({ decision }),
+  })
+
 export function fetchClaims(params) {
   const clean = Object.fromEntries(
     Object.entries(params || {}).filter(([, v]) => v !== '' && v != null),

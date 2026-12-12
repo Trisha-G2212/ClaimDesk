@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchClaim, fetchClaims } from '../api.js'
+import { fetchClaim, fetchClaims, submitNcbDecision } from '../api.js'
 import { date, datetime, inr, words } from '../format.js'
 import { STATUS_GUIDE, DOC_LABELS } from '../status.js'
 import EmptyState from './EmptyState.jsx'
@@ -96,7 +96,7 @@ export default function TrackClaim({ initialId = '' }) {
         </div>
       ) : null}
 
-      {claim ? <ClaimStatus claim={claim} /> : null}
+      {claim ? <ClaimStatus claim={claim} onRefresh={(c) => setClaim(c)} /> : null}
 
       {!claim && !matches && !loading && !error ? (
         <EmptyState
@@ -108,7 +108,7 @@ export default function TrackClaim({ initialId = '' }) {
   )
 }
 
-function ClaimStatus({ claim }) {
+function ClaimStatus({ claim, onRefresh }) {
   const guide = STATUS_GUIDE[claim.status] || {
     label: words(claim.status),
     tone: 'neutral',
@@ -118,6 +118,7 @@ function ClaimStatus({ claim }) {
   }
   const missingDocs = (claim.documents || []).filter((d) => !d.provided)
   const grossTotal = (claim.estimate_lines || []).reduce((s, l) => s + l.amount_inr, 0)
+  const breakdown = claim.flags?.payout_breakdown || null
 
   return (
     <article className="claim-status">
@@ -158,6 +159,21 @@ function ClaimStatus({ claim }) {
         <p className="reassure">You're all caught up on documents — review starts shortly.</p>
       ) : null}
 
+      {missingDocs.length > 0 ? (
+        <p className="step-hint">
+          Share these with your garage or surveyor — we'll confirm the moment they're in.
+        </p>
+      ) : null}
+
+      {claim.status === 'CUSTOMER_CONFIRMATION_PENDING' && claim.flags?.ncb_at_stake_inr != null ? (
+        <NcbDecisionCard
+          claim={claim}
+          onDecided={(updated) => onRefresh?.(updated)}
+        />
+      ) : null}
+
+      {breakdown ? <PayoutCard breakdown={breakdown} /> : null}
+
       {claim.estimate_lines?.length > 0 ? (
         <section className="status-section">
           <h3>Repair estimate</h3>
@@ -176,39 +192,165 @@ function ClaimStatus({ claim }) {
               </tr>
             </tbody>
           </table>
-          {claim.estimated_payable_inr != null ? (
+          {claim.estimated_payable_inr != null && !breakdown ? (
             <p className="reassure">Recorded payable on your claim: {inr(claim.estimated_payable_inr)}</p>
-          ) : (
+          ) : null}
+          {claim.estimated_payable_inr == null ? (
             <p className="step-hint">
               The final payable amount is worked out by our team using your policy's terms — you'll
               see it here once review completes.
             </p>
-          )}
+          ) : null}
         </section>
       ) : null}
 
       <section className="status-section">
         <h3>Your claim's journey so far</h3>
         <ol className="timeline">
-          {[...(claim.events || [])].reverse().map((event, i) => (
-            <li key={`${event.created_at}-${i}`} className="timeline-item">
-              <p className="timeline-meta">
-                <span className="mono">{datetime(event.created_at)}</span>
-                <span className="timeline-kind">{friendlyEvent(event)}</span>
-              </p>
-              {/* Note bodies stay in the ops audit trail — the customer sees that
-                  the team acted, not what was written internally. */}
-            </li>
-          ))}
+          {[...(claim.events || [])]
+            .reverse()
+            // SLA breach alerts go to our ops lead only — not part of the
+            // customer's story, so they never appear on this timeline.
+            .filter((event) => event.kind !== 'SLA_BREACH')
+            .map((event, i) => (
+              <li key={`${event.created_at}-${i}`} className="timeline-item">
+                <p className="timeline-meta">
+                  <span className="mono">{datetime(event.created_at)}</span>
+                  {event.actor === 'SYSTEM' ? <span className="auto-chip">Automated</span> : null}
+                  <span className="timeline-kind">{friendlyEvent(event)}</span>
+                </p>
+                {/* Note bodies stay in the ops audit trail — the customer sees that
+                    the team acted, not what was written internally. */}
+              </li>
+            ))}
         </ol>
       </section>
     </article>
   )
 }
 
+/** The R6 decision, in the customer's hands: compare the payout with the
+ *  no-claim bonus it would cost, then choose. Nothing is decided silently. */
+function NcbDecisionCard({ claim, onDecided }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const payout = claim.estimated_payable_inr ?? 0
+  const atStake = claim.flags.ncb_at_stake_inr
+
+  async function decide(decision) {
+    setBusy(true)
+    setError(null)
+    try {
+      onDecided(await submitNcbDecision(claim.claim_id, decision))
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="ncb-card" aria-label="No-claim bonus decision">
+      <h3>Your decision</h3>
+      <p>
+        This claim pays <strong>{inr(payout)}</strong>. If we pay it, your no-claim bonus at the
+        next renewal drops — that's worth <strong>{inr(atStake)}</strong>.
+      </p>
+      <p className="ncb-question">Would you like to go ahead with this claim?</p>
+      <div className="ncb-actions">
+        <button
+          type="button"
+          className="btn btn-primary"
+          disabled={busy}
+          onClick={() => decide('PROCEED')}
+        >
+          Yes, continue my claim
+        </button>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          disabled={busy}
+          onClick={() => decide('WITHDRAW')}
+        >
+          No, withdraw it
+        </button>
+      </div>
+      <p className="step-hint">
+        Withdrawing keeps your no-claim bonus — the claim simply closes.
+      </p>
+      {error ? <p className="action-error" role="alert">{error}</p> : null}
+    </section>
+  )
+}
+
+/** The estimate, in the customer's terms: what the repair costs, what the
+ *  policy deducts, what we pay. Values come from the backend's calculation. */
+function PayoutCard({ breakdown }) {
+  const money = (v) =>
+    Number.isInteger(v)
+      ? inr(v)
+      : `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return (
+    <section className="status-section" aria-label="Estimated payout">
+      <h3>Estimated payout</h3>
+      {breakdown.theft ? (
+        <p className="payout-lead">
+          Your car's insured value ({inr(breakdown.idv_cap_inr)}) minus the compulsory deductible.
+        </p>
+      ) : (
+        <table className="lines payout-rows">
+          <tbody>
+            {breakdown.lines.map((line, i) => (
+              <tr key={`${line.part}-${i}`}>
+                <td>{line.part}</td>
+                <td className="num mono">
+                  {money(line.payable_inr)}
+                  {line.depreciation_percent > 0 ? (
+                    <span className="payout-dep"> ({line.depreciation_percent}% depreciation)</span>
+                  ) : null}
+                </td>
+              </tr>
+            ))}
+            <tr className="muted">
+              <td>Compulsory deductible</td>
+              <td className="num mono">−{inr(breakdown.deductible_inr)}</td>
+            </tr>
+            {breakdown.capped ? (
+              <tr className="muted">
+                <td>Policy maximum (IDV) applied</td>
+                <td className="num mono">{inr(breakdown.idv_cap_inr)}</td>
+              </tr>
+            ) : null}
+            {breakdown.floored ? (
+              <tr className="muted">
+                <td>Minimum of ₹0 applied</td>
+                <td className="num mono">₹0</td>
+              </tr>
+            ) : null}
+          </tbody>
+          <tfoot>
+            <tr className="total-row">
+              <td>We estimate we'll pay</td>
+              <td className="num mono">{inr(breakdown.estimated_payable_inr)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      )}
+      {breakdown.zero_dep_applied ? (
+        <p className="reassure">Your zero-depreciation add-on covered the parts' wear — no depreciation was deducted.</p>
+      ) : null}
+      <p className="step-hint">
+        This is an estimate based on your policy's terms. The final amount is confirmed by our
+        team during review.
+      </p>
+    </section>
+  )
+}
+
 function friendlyEvent(event) {
   if (event.kind === 'FILED') return 'Claim filed'
   if (event.kind === 'NOTE') return 'Update from our team'
+  if (event.kind === 'REMINDER_SENT') return 'We sent you a reminder about the pending documents'
   if (event.kind === 'STATUS_CHANGED') {
     const from = STATUS_GUIDE[event.from_status]?.label || words(event.from_status)
     const to = STATUS_GUIDE[event.to_status]?.label || words(event.to_status)

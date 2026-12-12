@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { addNote, updateStatus } from '../api.js'
 import { inr, date, datetime, words } from '../format.js'
-import { STATUS_META, STATUS_ORDER } from '../status.js'
+import { STATUS_META, STATUS_ORDER, REVIEW_STATUSES } from '../status.js'
 import StatusBadge from './StatusBadge.jsx'
 import Loading from './Loading.jsx'
 import ErrorNote from './ErrorNote.jsx'
@@ -56,6 +56,8 @@ function ClaimReview({ detail, onMutated }) {
         </div>
         <StatusBadge status={detail.status} />
       </header>
+
+      <DecisionBanner detail={detail} />
 
       <ActionBar detail={detail} saving={saving} run={run} error={actionError} />
 
@@ -138,7 +140,9 @@ function ClaimReview({ detail, onMutated }) {
               <li key={`${event.created_at}-${i}`} className="timeline-item">
                 <p className="timeline-meta">
                   <span className="mono">{datetime(event.created_at)}</span>
-                  <span className={`actor actor-${event.actor.toLowerCase()}`}>{event.actor}</span>
+                  <span className={`actor actor-${event.actor.toLowerCase()}`}>
+                    {event.actor === 'SYSTEM' ? 'Automated' : event.actor}
+                  </span>
                   <span className="timeline-kind">
                     {event.kind === 'STATUS_CHANGED'
                       ? `${words(event.from_status || '—')} → ${words(event.to_status)}`
@@ -150,8 +154,184 @@ function ClaimReview({ detail, onMutated }) {
             ))}
           </ol>
         </Section>
+
+        <PayoutSection detail={detail} />
+        <SlaSection detail={detail} />
+        <NotificationsSection detail={detail} />
       </div>
     </article>
+  )
+}
+
+/** The engine's verdict up top: matched rule, one-line outcome, risk flags.
+ *  Claims awaiting a human get the amber review treatment. */
+function DecisionBanner({ detail }) {
+  const decision = detail.flags
+  if (!decision) return null
+  const needsReview = REVIEW_STATUSES.includes(detail.status)
+  const flags = decision.flags || []
+  return (
+    <div className={`decision${needsReview ? ' decision-review' : ''}`} role="status">
+      <div className="decision-head">
+        <span className="decision-rule mono">{decision.matched_rule}</span>
+        <span className="decision-title">
+          {needsReview ? 'Needs human review — automated triage says:' : 'Automated triage says:'}
+        </span>
+      </div>
+      <p className="decision-outcome">{decision.rule_outcome}</p>
+      {flags.length > 0 ? (
+        <ul className="flag-list" aria-label="Risk flags">
+          {flags.map((flag) => (
+            <li key={flag} className="flag-chip">{words(flag)}</li>
+          ))}
+        </ul>
+      ) : (
+        <p className="decision-noflags">No risk flags.</p>
+      )}
+    </div>
+  )
+}
+
+/** Itemised payout calculation exactly as the engine computed it (Part A):
+ *  per-line depreciation, deductible, IDV cap / ₹0 floor, final estimate. */
+function PayoutSection({ detail }) {
+  const breakdown = detail.flags?.payout_breakdown
+  if (!breakdown) return null
+  const money = (v) =>
+    Number.isInteger(v)
+      ? inr(v)
+      : `₹${v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  return (
+    <Section
+      title="Payout calculation"
+      aside={<span className="section-aside">automated, Part A rules</span>}
+    >
+      {breakdown.theft ? (
+        <p className="payout-note">
+          Theft claim: the payout is the IDV minus the compulsory deductible —
+          estimate lines do not apply.
+        </p>
+      ) : breakdown.lines.length === 0 ? (
+        <p className="payout-note">No estimate lines yet — nothing to depreciate.</p>
+      ) : (
+        <div className="payout-scroll">
+        <table className="lines payout-lines">
+          <thead>
+            <tr>
+              <th scope="col">Part</th>
+              <th scope="col">Type</th>
+              <th scope="col" className="num">Gross</th>
+              <th scope="col" className="num">Dep %</th>
+              <th scope="col" className="num">Depreciation</th>
+              <th scope="col" className="num">After dep.</th>
+            </tr>
+          </thead>
+          <tbody>
+            {breakdown.lines.map((line, i) => (
+              <tr key={`${line.part}-${i}`}>
+                <td>{line.part}</td>
+                <td className="muted">{words(line.part_type)}</td>
+                <td className="num mono">{money(line.gross_inr)}</td>
+                <td className="num mono">{line.depreciation_percent}%</td>
+                <td className="num mono">−{money(line.depreciation_inr)}</td>
+                <td className="num mono">{money(line.payable_inr)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row" colSpan={4}>Subtotal after depreciation</th>
+              <td className="num mono" colSpan={2}>{money(breakdown.subtotal_after_depreciation_inr)}</td>
+            </tr>
+            <tr>
+              <th scope="row" colSpan={4}>Compulsory deductible</th>
+              <td className="num mono" colSpan={2}>−{inr(breakdown.deductible_inr)}</td>
+            </tr>
+            {breakdown.capped ? (
+              <tr>
+                <th scope="row" colSpan={4}>Capped at IDV</th>
+                <td className="num mono" colSpan={2}>{inr(breakdown.idv_cap_inr)}</td>
+              </tr>
+            ) : null}
+            {breakdown.floored ? (
+              <tr>
+                <th scope="row" colSpan={4}>Floor applied</th>
+                <td className="num mono" colSpan={2}>₹0</td>
+              </tr>
+            ) : null}
+            <tr className="payable">
+              <th scope="row" colSpan={4}>Estimated payout</th>
+              <td className="num mono" colSpan={2}>{inr(breakdown.estimated_payable_inr)}</td>
+            </tr>
+          </tfoot>
+        </table>
+        </div>
+      )}
+      {breakdown.zero_dep_applied ? (
+        <p className="payout-note">Zero-dep add-on used — no depreciation applied (M-5).</p>
+      ) : breakdown.theft ? null : (
+        <p className="payout-note muted">{breakdown.zero_dep_reason}</p>
+      )}
+    </Section>
+  )
+}
+
+/** The B5 clock for this claim, computed by the backend (sla_deadlines). */
+function SlaSection({ detail }) {
+  const sla = detail.sla
+  if (!sla) return null
+  return (
+    <Section title="SLA clock" aside={<span className="section-aside">rule {sla.rule}</span>}>
+      <dl className="facts">
+        {sla.reminders_sent != null ? (
+          <div>
+            <dt>Reminders sent</dt>
+            <dd>{sla.reminders_sent} of {sla.reminder_limit}</dd>
+          </div>
+        ) : null}
+        {sla.next_reminder_at ? (
+          <div>
+            <dt>Next reminder (72h rule)</dt>
+            <dd className="mono">{datetime(sla.next_reminder_at)}</dd>
+          </div>
+        ) : null}
+        {sla.auto_close_at ? (
+          <div>
+            <dt>Auto-close deadline (15d rule)</dt>
+            <dd className="mono">{datetime(sla.auto_close_at)}</dd>
+          </div>
+        ) : null}
+        {sla.breach_at ? (
+          <div>
+            <dt>SLA breach (48h rule)</dt>
+            <dd className="mono">
+              {datetime(sla.breach_at)}
+              {sla.breach_alerted ? ' · ops lead alerted' : ' · not yet breached'}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+    </Section>
+  )
+}
+
+/** B4 outbox history: what automation told whom, when. */
+function NotificationsSection({ detail }) {
+  if (!detail.notifications?.length) return null
+  return (
+    <Section title="Notifications" aside={<span className="section-aside">outbox</span>}>
+      <ol className="timeline">
+        {[...detail.notifications].reverse().map((n, i) => (
+          <li key={`${n.created_at}-${i}`} className="timeline-item">
+            <p className="timeline-meta">
+              <span className="mono">{datetime(n.created_at)}</span>
+              <span className="actor actor-ops">{words(n.template)}</span>
+              <span className="timeline-kind">to {words(n.recipient)}</span>
+            </p>
+          </li>
+        ))}
+      </ol>
+    </Section>
   )
 }
 

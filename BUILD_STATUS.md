@@ -16,6 +16,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S7 | L2: B1 doc check + Part A payout engine (pure, tested) | ✅ done (2026-12-12) | 94/94 tests; boundary/zero-dep/deductible/IDV-cap covered |
 | S8 | L2: B2 flags + B3 triage (R1–R8) wired into filing, Part C contract | ✅ done (2026-12-12) | 137/137 tests; every rule + boundary + priority + duplicate + NCB |
 | S9 | L2: B4 notification outbox + B5 SLA job + POST /api/admin/run-sla | ✅ done (2026-12-12) | 149/149 tests; every trigger, SLA boundary, repeat-dedup, reset |
+| S10 | L2 surfaced in both apps: decision/payout/SLA/outbox in ops, payout/NCB-decision/automated timeline in customer; SLA scheduler (config-gated) | ✅ done (2026-12-12) | 153/153 tests; both builds clean; both journeys verified live in browser |
 
 ## Verified
 
@@ -122,6 +123,33 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
   3-reminder cap, same-now repeat → zero actions globally, episode re-arm,
   ACK-only on rejections, reset clears outbox + counters. Level 1 UI
   untouched; no Level 3.
+- 2026-12-12 (S10): the automation is now visible in both apps, all data
+  from live API responses (no duplicated business logic in the browser).
+  Ops (desktop-first): queue rows awaiting a human get an amber edge +
+  REVIEW tag (B3 statuses); the detail desk opens with the engine's decision
+  banner (matched rule, outcome sentence, risk-flag chips), an itemised
+  payout calculation (per-line gross/dep%/depreciation/after-dep, subtotal,
+  deductible, IDV cap / ₹0 floor rows, zero-dep note), the server-computed
+  SLA clock (new `sla` block on claim detail — reminders n/3, next reminder,
+  auto-close or breach deadline, alerted state), notification outbox history,
+  and SYSTEM events labelled "Automated" in the audit trail. Customer
+  (mobile-first): "Estimated payout" card in the customer's terms with the
+  deduction lines, missing-documents next-step hint, the R6 NCB advisory as
+  a decision card (payout vs NCB at stake, PROCEED → review / WITHDRAW →
+  closed with NCB preserved) via POST /api/claims/{id}/ncb-decision (409
+  when not awaiting; CUSTOMER audit event; no invented B4 template),
+  "Automated" chips + friendly reminder copy on the timeline (SLA breach
+  alerts excluded — they go to the ops lead only). Backend: detail carries
+  `sla`; SLA scheduler optional via SLA_SCHEDULER_ENABLED/SLA_SCHEDULER_
+  SECONDS (default off; same run_sla as the on-demand endpoint, so on-demand
+  determinism is untouched). 153/153 tests (4 new: detail SLA block, NCB
+  decision proceed/withdraw/repeat-guard/guards, scheduler config gate);
+  ops build 240 kB (74 gzip), customer 250 kB (77 gzip); both journeys and
+  the NCB decision clicked through live in the browser at desktop width,
+  zero console errors; structural no-overflow check passed; DB reset to
+  seed afterwards. Mobile widths inherit the S6 hardening (tokens, touch
+  targets, overflow-wrap) — not re-probed per-width this stage (limitation
+  noted below).
 - 2026-12-12 (S5): customer app — `npm run build` clean (246 kB JS / 76 kB
   gzip). In-browser verification on the running backend: policy verify
   (found/404 copy), incident step with type cards, garage picker with
@@ -147,5 +175,5 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 1. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests; run check_practice.py.
-2. Optional polish: surface the outbox + payout breakdown in the ops detail
-   UI (read-only; no new endpoints needed).
+2. Level 3 (only if time remains): one AI agent with tools, human in control
+   — the deterministic engine stays authoritative.

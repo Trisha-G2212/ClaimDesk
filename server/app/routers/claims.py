@@ -8,6 +8,7 @@ from app.schemas import (
     ClaimSortField,
     ClaimSortOrder,
     ClaimTypeFilter,
+    NcbDecisionRequest,
     NoteCreateRequest,
     StatusUpdateRequest,
 )
@@ -88,3 +89,21 @@ def add_note(claim_id: str, body: NoteCreateRequest, session: Session = Depends(
         return claim_service.add_note(session, claim_id, body)
     except LookupError:
         raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
+
+
+@router.post("/{claim_id}/ncb-decision")
+def record_ncb_decision(
+    claim_id: str, body: NcbDecisionRequest, session: Session = Depends(get_session)
+):
+    """The customer's answer to the R6 NCB advisory. PROCEED continues the
+    claim on its normal path; WITHDRAW closes it with the NCB preserved.
+    409 when the claim is not awaiting the customer's confirmation."""
+    try:
+        return claim_service.record_ncb_decision(session, claim_id, body)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
+    except ValueError:
+        raise HTTPException(
+            status_code=409,
+            detail="This claim is not waiting for a customer decision.",
+        )

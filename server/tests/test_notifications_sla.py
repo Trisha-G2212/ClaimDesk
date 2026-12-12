@@ -293,3 +293,109 @@ def test_reset_clears_the_outbox_and_counters(seeded):
     actions = _run_sla("2026-12-20T18:00:00")
     reminders_for_0101 = [a for a in actions if a["claim_id"] == "CL-0101"]
     assert reminders_for_0101 == [{"claim_id": "CL-0101", "action": "REMINDER_SENT"}]
+
+
+# --- S10: SLA deadlines on detail, customer NCB decision, scheduler config -------
+
+
+def test_detail_exposes_sla_deadlines(seeded):
+    """The ops desk renders server-computed deadlines — no SLA rules in the
+    browser. DOCS_PENDING shows the S1 reminder clock; a review status shows
+    the S3 breach clock; terminal/other statuses expose no SLA block."""
+    pending = _docs_pending_claim()
+    sla = client().get(f"/api/claims/{pending['claim_id']}").json()["sla"]
+    assert sla["rule"] == "S1/S2"
+    assert sla["reminders_sent"] == 0 and sla["reminder_limit"] == 3
+    assert sla["auto_close_at"] is None
+
+    moved = client().patch(
+        f"/api/claims/{pending['claim_id']}/status", json={"status": "SENIOR_REVIEW"}
+    ).json()
+    review_sla = moved["sla"]
+    assert review_sla["rule"] == "S3"
+    assert review_sla["breach_at"] == _shift(moved["status_updated_at"], hours=48)
+    assert review_sla["breach_alerted"] is False
+
+    approved = _file(
+        # a DIFFERENT policy: the pending claim above is also on MP-1001 with
+        # the same incident date, so a second filing there would (correctly)
+        # trip DUPLICATE_SUSPECTED -> MANUAL_REVIEW, which has an S3 block
+        _find_policy(zero_dep_addon=False, ncb_percent=0),
+        claim_type="glass",
+        documents=["RC", "PHOTOS", "REPAIR_ESTIMATE"],
+    )
+    assert approved["status"] == "FAST_TRACK_APPROVED"
+    assert client().get(f"/api/claims/{approved['claim_id']}").json()["sla"] is None
+
+
+def test_customer_ncb_decision_proceed_and_withdraw(seeded):
+    policy = _find_policy(ncb_percent=20, zero_dep_addon=True)
+    body = _file(
+        policy,
+        claim_type="glass",
+        documents=["RC", "PHOTOS", "REPAIR_ESTIMATE"],
+        estimate_lines=[{"part": "Windshield", "part_type": "glass", "amount_inr": 2_000}],
+    )
+    assert body["status"] == "CUSTOMER_CONFIRMATION_PENDING"
+
+    proceed = client().post(
+        f"/api/claims/{body['claim_id']}/ncb-decision", json={"decision": "PROCEED"}
+    )
+    assert proceed.status_code == 200
+    assert proceed.json()["status"] == "MANUAL_REVIEW"
+    decision_event = proceed.json()["events"][-1]
+    assert (decision_event["actor"], decision_event["from_status"]) == ("CUSTOMER", "CUSTOMER_CONFIRMATION_PENDING")
+
+    # a second answer is refused: the advisory is answered once
+    again = client().post(
+        f"/api/claims/{body['claim_id']}/ncb-decision", json={"decision": "WITHDRAW"}
+    )
+    assert again.status_code == 409
+
+    withdrawn = _file(
+        policy,
+        claim_type="glass",
+        documents=["RC", "PHOTOS", "REPAIR_ESTIMATE"],
+        # 4 days from the first filing's incident: outside the 3-day
+        # duplicate window, inside the 7-day intimation limit
+        incident_date="2026-12-06",
+        estimate_lines=[{"part": "Windshield", "part_type": "glass", "amount_inr": 2_000}],
+    )
+    withdraw = client().post(
+        f"/api/claims/{withdrawn['claim_id']}/ncb-decision", json={"decision": "WITHDRAW"}
+    )
+    assert withdraw.status_code == 200
+    assert withdraw.json()["status"] == "REJECTED"
+    assert "no-claim bonus is preserved" in withdraw.json()["events"][-1]["note"]
+
+
+def test_customer_ncb_decision_guards(seeded):
+    fast = _file(
+        _find_policy(zero_dep_addon=True, ncb_percent=0),
+        claim_type="glass",
+        documents=["RC", "PHOTOS", "REPAIR_ESTIMATE"],
+    )
+    assert (
+        client().post(f"/api/claims/{fast['claim_id']}/ncb-decision", json={"decision": "PROCEED"}).status_code
+        == 409
+    )
+    assert (
+        client().post("/api/claims/CL-NOPE/ncb-decision", json={"decision": "PROCEED"}).status_code
+        == 404
+    )
+    body = _docs_pending_claim()
+    assert (
+        client().post(f"/api/claims/{body['claim_id']}/ncb-decision", json={"decision": "MAYBE"}).status_code
+        == 422
+    )
+
+
+def test_sla_scheduler_is_config_gated(monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.delenv("SLA_SCHEDULER_ENABLED", raising=False)
+    assert settings.sla_scheduler_enabled is False  # OFF by default: tests stay deterministic
+    monkeypatch.setenv("SLA_SCHEDULER_ENABLED", "true")
+    assert settings.sla_scheduler_enabled is True
+    monkeypatch.setenv("SLA_SCHEDULER_SECONDS", "60")
+    assert settings.sla_scheduler_seconds == 60

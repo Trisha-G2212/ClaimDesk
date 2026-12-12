@@ -6,6 +6,9 @@ and, from Level 2, the judges' check script. Run from server/ with:
     python -m uvicorn app.main:app --port 8000
 """
 from contextlib import asynccontextmanager
+import asyncio
+import logging
+from datetime import datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -15,6 +18,26 @@ from app.core.config import settings
 from app.db.session import get_engine
 from app.routers import admin, claims, garages, health, policies
 from app.services.seed import seed_if_empty
+from app.services.sla import run_sla
+
+logger = logging.getLogger("uvicorn.error")
+
+
+async def _sla_scheduler() -> None:
+    """B5 scheduled execution: the SAME deterministic run_sla the on-demand
+    endpoint uses, driven by the wall clock on an interval. Exists only when
+    SLA_SCHEDULER_ENABLED is set (config.py), so tests stay deterministic."""
+    while True:
+        await asyncio.sleep(settings.sla_scheduler_seconds)
+        try:
+            with Session(get_engine()) as session:
+                actions = run_sla(
+                    session, datetime.now().isoformat(timespec="seconds")
+                )
+            if actions:
+                logger.info("SLA scheduler actions: %s", actions)
+        except Exception:  # one bad run must not kill the loop
+            logger.exception("SLA scheduler run failed")
 
 
 @asynccontextmanager
@@ -26,7 +49,12 @@ async def lifespan(_: FastAPI):
     """
     with Session(get_engine()) as session:
         seed_if_empty(session)
-    yield
+    scheduler = asyncio.create_task(_sla_scheduler()) if settings.sla_scheduler_enabled else None
+    try:
+        yield
+    finally:
+        if scheduler is not None:
+            scheduler.cancel()
 
 
 app = FastAPI(

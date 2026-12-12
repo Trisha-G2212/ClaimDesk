@@ -12,12 +12,14 @@ from app.schemas import (
     ClaimDetail,
     ClaimSummary,
     ClaimTriageResponse,
+    NcbDecisionRequest,
     NoteCreateRequest,
     NotificationOut,
     PolicyFull,
     StatusUpdateRequest,
 )
 from app.services import notifications as notification_service
+from app.services import sla as sla_engine
 from app.services import triage as triage_engine
 from app.services.payout import LineItem, PolicyTerms
 
@@ -44,6 +46,9 @@ def claim_summary(session: Session, claim: Claim) -> ClaimSummary:
 def claim_detail(session: Session, claim: Claim) -> ClaimDetail:
     summary = claim_summary(session, claim).model_dump()
     summary["policy"] = PolicyFull.model_validate(claim.policy)
+    breach_rows = [
+        n for n in claim.notifications if n.template == "SLA_BREACH"
+    ]
     return ClaimDetail(
         **summary,
         description=claim.description,
@@ -51,7 +56,58 @@ def claim_detail(session: Session, claim: Claim) -> ClaimDetail:
         estimate_lines=claim.estimate_lines,
         events=claim.events,
         notifications=claim.notifications,
+        sla=sla_engine.sla_deadlines(claim, breach_rows),
     )
+
+
+def record_ncb_decision(session: Session, claim_id: str, request: NcbDecisionRequest) -> ClaimDetail:
+    """The customer's answer to the R6 NCB advisory (customer decision
+    workflow, Level 2). The decision is a HUMAN choice recorded as a
+    CUSTOMER audit event — the engine never makes it:
+
+    - PROCEED: the claim continues on its normal path (MANUAL_REVIEW);
+    - WITHDRAW: the claim is closed (REJECTED) with the NCB preserved — the
+      customer's own decision, not an automatic rejection.
+
+    Only valid while the claim actually waits for the customer (409
+    otherwise), so an advisory answered once stays answered.
+    """
+    try:
+        claim = _get_or_404(session, claim_id)
+    except KeyError:
+        raise LookupError(f"claim '{claim_id}' not found")
+
+    if claim.status != "CUSTOMER_CONFIRMATION_PENDING":
+        raise ValueError("not_awaiting_confirmation")
+
+    previous = claim.status
+    now = _now()
+    if request.decision == "PROCEED":
+        claim.status = "MANUAL_REVIEW"
+        note = "Customer reviewed the NCB advisory and chose to continue the claim."
+    else:
+        claim.status = "REJECTED"
+        note = (
+            "Customer withdrew the claim after the NCB advisory — "
+            "their no-claim bonus is preserved."
+        )
+    claim.status_updated_at = now
+    session.add(
+        ClaimEvent(
+            claim_id=claim.id,
+            actor="CUSTOMER",
+            kind="STATUS_CHANGED",
+            from_status=previous,
+            to_status=claim.status,
+            note=note,
+            created_at=now,
+        )
+    )
+    # No B4 template exists for either outcome — nothing is sent; the change
+    # itself is visible on the customer's tracking timeline.
+    session.commit()
+    session.refresh(claim)
+    return claim_detail(session, claim)
 
 
 def list_claims(

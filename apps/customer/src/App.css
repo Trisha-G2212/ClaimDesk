@@ -730,3 +730,57 @@ textarea.control {
 .choice-hint {
   overflow-wrap: anywhere;
 }
+
+/* --- S10: payout breakdown, NCB decision, automated timeline -------------- */
+
+.payout-rows td {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--line);
+}
+.payout-dep {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+}
+.payout-lead {
+  font-size: var(--text-md);
+  color: var(--ink-700);
+}
+
+.ncb-card {
+  border: 1px solid var(--amber);
+  border-radius: var(--radius-md);
+  background: var(--amber-wash);
+  padding: var(--space-4);
+  margin-top: var(--space-4);
+}
+.ncb-card h3 {
+  margin: 0 0 var(--space-2);
+}
+.ncb-question {
+  font-weight: 600;
+  margin: var(--space-2) 0;
+}
+.ncb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin: var(--space-3) 0 var(--space-2);
+}
+.ncb-actions .btn {
+  min-height: 44px; /* touch target */
+  flex: 1 1 auto;
+}
+.ncb-card .action-error {
+  color: var(--red);
+  font-size: var(--text-sm);
+}
+
+.auto-chip {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--sage-wash);
+  color: var(--ink-500);
+  font-size: var(--text-xs);
+  padding: 0 var(--space-1);
+}

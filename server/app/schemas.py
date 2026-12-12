@@ -137,6 +137,7 @@ class ClaimDetail(ClaimSummary):
     estimate_lines: list[EstimateLineOut]
     events: list[ClaimEventOut]
     notifications: list[NotificationOut]
+    sla: Optional[dict] = None  # B5 deadlines for the ops desk (computed server-side)
 
 
 ClaimTypeFilter = Literal["accident", "theft", "flood", "glass"]
@@ -227,6 +228,13 @@ class RunSlaRequest(BaseModel):
     B5 job with — no timezone suffix."""
 
     now: str = Field(min_length=1, description="e.g. 2026-12-12T18:00:00")
+
+
+class NcbDecisionRequest(BaseModel):
+    """The customer's answer to the R6 NCB advisory (no Part C field exists
+    for it, so the vocabulary stays minimal and explicit)."""
+
+    decision: Literal["PROCEED", "WITHDRAW"]
 
 
 class StatusUpdateRequest(BaseModel):

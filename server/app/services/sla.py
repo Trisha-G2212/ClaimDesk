@@ -45,18 +45,21 @@ def _last_reminder_at(session: Session, claim: Claim) -> str | None:
     return row.created_at if row else None
 
 
-def _breach_already_sent(session: Session, claim: Claim) -> bool:
-    """One SLA_BREACH per review episode: the breach names the episode it
-    refers to (payload status + waiting_since = the status_updated_at it
-    waited from), so comparing episodes — not timestamps — is exact even
-    when the supplied `now` is far from the wall clock or two status changes
-    land in the same second."""
-    rows = session.exec(
+def _breach_rows(session: Session, claim: Claim) -> list[Notification]:
+    return session.exec(
         select(Notification).where(
             Notification.claim_id == claim.id,
             Notification.template == "SLA_BREACH",
         )
     ).all()
+
+
+def _breach_already_sent(claim: Claim, rows: list[Notification]) -> bool:
+    """One SLA_BREACH per review episode: the breach names the episode it
+    refers to (payload status + waiting_since = the status_updated_at it
+    waited from), so comparing episodes — not timestamps — is exact even
+    when the supplied `now` is far from the wall clock or two status changes
+    land in the same second."""
     for row in rows:
         payload = json.loads(row.payload or "{}")
         if (
@@ -151,7 +154,7 @@ def run_sla(session: Session, now: str) -> list[dict]:
         elif (
             claim.status in BREACH_STATUSES
             and waiting > BREACH_AFTER
-            and not _breach_already_sent(session, claim)
+            and not _breach_already_sent(claim, _breach_rows(session, claim))
         ):
             write_notification(
                 session,
@@ -181,3 +184,41 @@ def run_sla(session: Session, now: str) -> list[dict]:
 
     session.commit()
     return actions
+
+
+def sla_deadlines(claim: Claim, breach_rows: list[Notification]) -> dict | None:
+    """The B5 clock for one claim, computed only from persisted timestamps and
+    counters — the ops UI renders this instead of re-deriving SLA rules in the
+    browser (one source of truth for the deadlines)."""
+    if claim.status == "DOCS_PENDING":
+        out = {
+            "rule": "S1/S2",
+            "reminders_sent": claim.reminders_sent,
+            "reminder_limit": REMINDER_LIMIT,
+            "next_reminder_at": None,
+            "auto_close_at": None,
+        }
+        if claim.reminders_sent < REMINDER_LIMIT:
+            # S1 clock: 72h since the LAST reminder, or since entry if none
+            last_reminder = max(
+                (n.created_at for n in claim.notifications if n.template == "REMINDER"),
+                default=claim.status_updated_at,
+            )
+            out["next_reminder_at"] = (
+                datetime.fromisoformat(last_reminder) + REMINDER_INTERVAL
+            ).isoformat(timespec="seconds")
+        else:
+            # S2 clock: 15 days since the claim last moved
+            out["auto_close_at"] = (
+                datetime.fromisoformat(claim.status_updated_at) + AUTO_CLOSE_AFTER
+            ).isoformat(timespec="seconds")
+        return out
+    if claim.status in BREACH_STATUSES:
+        return {
+            "rule": "S3",
+            "breach_at": (
+                datetime.fromisoformat(claim.status_updated_at) + BREACH_AFTER
+            ).isoformat(timespec="seconds"),
+            "breach_alerted": _breach_already_sent(claim, breach_rows),
+        }
+    return None

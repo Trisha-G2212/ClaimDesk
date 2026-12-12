@@ -1,4 +1,4 @@
-import { CLAIM_TYPES, STATUS_ORDER, STATUS_META } from '../status.js'
+import { CLAIM_TYPES, STATUS_ORDER, STATUS_META, REVIEW_STATUSES } from '../status.js'
 import { date, words } from '../format.js'
 import StatusBadge from './StatusBadge.jsx'
 import EmptyState from './EmptyState.jsx'
@@ -119,11 +119,18 @@ export default function QueuePanel({
           <li key={claim.claim_id}>
             <button
               type="button"
-              className={`queue-row${selectedId === claim.claim_id ? ' is-selected' : ''}`}
+              className={`queue-row${selectedId === claim.claim_id ? ' is-selected' : ''}${
+                REVIEW_STATUSES.includes(claim.status) ? ' needs-review' : ''
+              }`}
               aria-current={selectedId === claim.claim_id ? 'true' : undefined}
               onClick={() => onSelect(claim.claim_id)}
             >
-              <span className="row-id">{claim.claim_id}</span>
+              <span className="row-id">
+                {claim.claim_id}
+                {REVIEW_STATUSES.includes(claim.status) ? (
+                  <span className="row-review-tag">review</span>
+                ) : null}
+              </span>
               <StatusBadge status={claim.status} size="sm" />
               <span className="row-type">{words(claim.claim_type)}</span>
               <span className="row-policy">
