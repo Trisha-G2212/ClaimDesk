@@ -70,7 +70,7 @@ export default function FileClaim({ onTracked, onPolicyDashboard, initialPolicy 
 
       {error ? <ErrorNote message={error} /> : null}
 
-      <div className="wizard-body">
+      <div className="wizard-body" key={step}>
         {step === 0 && (
           <PolicyStep
             form={form}

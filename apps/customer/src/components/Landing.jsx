@@ -1,17 +1,15 @@
 /**
- * Landing (Stage 11c): a bold, quiet hero built around one interaction.
+ * Landing (Stage 11d): icon navigation around a single gate.
  *
- * Left column: one statement headline, the policy-number gate card, quick
- * claim-type circles (they open the wizard with that incident type already
- * chosen) and only verifiable facts — the cashless-garage count is fetched
- * live from the garages API and fails silent.
- * Right column: pure ornament with meaning — the claim journey preview,
- * drawn from the real status vocabulary, so the art teaches the product.
- * No stock illustrations, no fabricated numbers anywhere.
+ * The four circles are the whole product map — File, Track, My policy,
+ * History. Filing needs nothing (wizard step 1 verifies anyway); the other
+ * three need a policy, so they set an "intent" and the gate carries it:
+ * policy number → registration check → straight to the promised destination.
+ * Verification is demanded exactly when needed, never sooner (DECISION_LOG
+ * #12, #29): a policy number alone never reveals claim data.
  *
- * The gate itself is unchanged from S11b: policy number first; tracking
- * demands the vehicle registration inline before any claim data shows
- * (DECISION_LOG #12, #29); filing defers verification to wizard step 1.
+ * Every number shown is fetched live and fails silent — the garage count and
+ * the "N claims filed so far" hint disappear rather than get invented.
  */
 import { useEffect, useState } from 'react'
 import { fetchClaims, fetchGarages, verifyPolicy } from '../api.js'
@@ -26,6 +24,14 @@ const TYPE_BUBBLES = [
   { value: 'glass', icon: 'glass', label: 'Glass' },
 ]
 
+// Icon navigation: the four things a customer ever comes to do.
+const NAV = [
+  { intent: 'file', icon: 'file', label: 'File claim', hint: 'Start a new claim' },
+  { intent: 'track', icon: 'search', label: 'Track claim', hint: 'Follow an existing one' },
+  { intent: 'policy', icon: 'shield', label: 'My policy', hint: 'Cover, IDV, NCB' },
+  { intent: 'history', icon: 'clock', label: 'History', hint: 'Every claim filed' },
+]
+
 // A preview of the tracking timeline — the same statuses the backend emits,
 // in customer words. Ornament only: not clickable, shows no data.
 const JOURNEY = [
@@ -36,8 +42,15 @@ const JOURNEY = [
   { icon: 'shield', label: 'Settled' },
 ]
 
-export default function Landing({ onVerified, onFile, onOpenWizard }) {
+const INTENT_LINE = {
+  track: 'Enter your policy number and we will pull up your claim.',
+  policy: 'Enter your policy number to open your cover.',
+  history: 'Enter your policy number to see everything filed on it.',
+}
+
+export default function Landing({ onVerified, onFile, onOpenWizard, onTrackPolicy, onHistory }) {
   const [stage, setStage] = useState('ask') // ask | choose | verify
+  const [intent, setIntent] = useState(null) // track | policy | history
   const [policyNumber, setPolicyNumber] = useState('')
   const [registration, setRegistration] = useState('')
   const [claimCount, setClaimCount] = useState(null)
@@ -61,11 +74,32 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
     }
   }, [])
 
+  function navigate(item) {
+    setError(null)
+    if (item.intent === 'file') {
+      onFile('')
+      return
+    }
+    setIntent(item.intent)
+    if (ready) {
+      setStage('verify')
+      fetchClaims({ policy_number: pid, limit: 200, sort: 'created_at', order: 'desc' })
+        .then((rows) => setClaimCount(rows.length))
+        .catch(() => setClaimCount(null))
+    } else {
+      setStage('ask')
+    }
+  }
+
   function proceed(event) {
     event.preventDefault()
     if (!ready) return
     setError(null)
-    setStage('choose')
+    if (intent) {
+      setStage('verify')
+    } else {
+      setStage('choose')
+    }
     fetchClaims({ policy_number: pid, limit: 200, sort: 'created_at', order: 'desc' })
       .then((rows) => setClaimCount(rows.length))
       .catch(() => setClaimCount(null))
@@ -78,11 +112,19 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
     setError(null)
     try {
       const policy = await verifyPolicy(pid, registration.trim().toUpperCase())
-      onVerified(policy)
+      if (intent === 'track') onTrackPolicy(pid)
+      else if (intent === 'history') onHistory(pid)
+      else onVerified(policy)
     } catch (err) {
       setError(err)
       setVerifying(false)
     }
+  }
+
+  function backToAsk() {
+    setStage('ask')
+    setIntent(null)
+    setError(null)
   }
 
   return (
@@ -100,21 +142,41 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
             your claim as it moves.
           </p>
 
+          <nav className="landing-nav" aria-label="What do you want to do?">
+            {NAV.map((item) => (
+              <button
+                key={item.intent}
+                type="button"
+                className={`nav-bubble${intent === item.intent && stage === 'ask' ? ' is-picked' : ''}`}
+                onClick={() => navigate(item)}
+              >
+                <span className="bubble">
+                  <Icon name={item.icon} size={22} />
+                </span>
+                <span className="bubble-label">{item.label}</span>
+              </button>
+            ))}
+          </nav>
+
           <div className="landing-card" key={stage}>
             {stage === 'ask' ? (
               <form className="landing-gate" onSubmit={proceed}>
-                <input
-                  className="landing-input"
-                  placeholder="Policy number, e.g. MP-1002"
-                  aria-label="Policy number"
-                  autoComplete="off"
-                  spellCheck="false"
-                  value={policyNumber}
-                  onChange={(e) => setPolicyNumber(e.target.value)}
-                />
-                <button type="submit" className="btn btn-primary landing-go" disabled={!ready}>
-                  Continue <Icon name="arrow" size={17} />
-                </button>
+                {intent ? <p className="landing-hint">{INTENT_LINE[intent]}</p> : null}
+                <div className="landing-gate-row">
+                  <input
+                    className="landing-input"
+                    placeholder={intent ? 'Your policy number' : 'Policy number, e.g. MP-1002'}
+                    aria-label="Policy number"
+                    autoFocus={Boolean(intent)}
+                    autoComplete="off"
+                    spellCheck="false"
+                    value={policyNumber}
+                    onChange={(e) => setPolicyNumber(e.target.value)}
+                  />
+                  <button type="submit" className="btn btn-primary landing-go" disabled={!ready}>
+                    Continue <Icon name="arrow" size={17} />
+                  </button>
+                </div>
               </form>
             ) : null}
 
@@ -146,7 +208,7 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
                   <Icon name="arrow" size={17} />
                 </button>
 
-                <button type="button" className="landing-back" onClick={() => setStage('ask')}>
+                <button type="button" className="landing-back" onClick={backToAsk}>
                   ← Use a different policy number
                 </button>
               </div>
@@ -155,10 +217,12 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
             {stage === 'verify' ? (
               <form className="landing-verify" onSubmit={confirmRegistration}>
                 <p className="landing-verify-lede">
-                  Almost there — confirm the registration on policy{' '}
-                  <strong className="mono">{pid}</strong> and we'll open your claims.
+                  {intent === 'history'
+                    ? 'Almost there — confirm the registration and we will list every claim on '
+                    : "Almost there — confirm the registration on policy "}
+                  <strong className="mono">{pid}</strong>.
                 </p>
-                <div className="landing-gate">
+                <div className="landing-gate-row">
                   <input
                     className="landing-input"
                     placeholder="Vehicle registration, e.g. PB10CD5678"
@@ -173,18 +237,11 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
                     className="btn btn-primary landing-go"
                     disabled={!registration.trim() || verifying}
                   >
-                    {verifying ? 'Checking…' : 'Show my claims'}
+                    {verifying ? 'Checking…' : 'Open'}
                   </button>
                 </div>
                 {error ? <ErrorNote message={error.message} /> : null}
-                <button
-                  type="button"
-                  className="landing-back"
-                  onClick={() => {
-                    setStage('choose')
-                    setError(null)
-                  }}
-                >
+                <button type="button" className="landing-back" onClick={backToAsk}>
                   ← Back
                 </button>
               </form>
@@ -244,6 +301,10 @@ export default function Landing({ onVerified, onFile, onOpenWizard }) {
               ))}
             </ol>
             <p className="journey-caption">no black boxes, ever</p>
+          </div>
+
+          <div className="journey-chip">
+            <Icon name="bolt" size={15} /> Small eligible claims fast-track automatically
           </div>
         </div>
       </div>

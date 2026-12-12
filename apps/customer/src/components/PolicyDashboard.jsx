@@ -1,5 +1,5 @@
 /**
- * Policy dashboard (Stage 11): what a customer sees right after their policy
+ * Policy dashboard (Stage 11d): what a customer sees right after their policy
  * verifies — the vehicle and cover they bought, and every claim they've made
  * on this policy, with money figures straight from the backend.
  *
@@ -30,29 +30,30 @@ const TONE_TEXT = {
   faded: 'tone-faded',
 }
 
-function Ring({ settled, total }) {
-  const share = total ? settled / total : 0
+/** One thin arc on a hairline track, a number in the middle. */
+function Ring({ share, total, caption, accent }) {
   const R = 40
   const circ = 2 * Math.PI * R
   return (
-    <svg viewBox="0 0 100 100" className="ring" role="img" aria-label={`${settled} of ${total} claims settled`}>
-      <circle cx="50" cy="50" r={R} fill="none" stroke="var(--line)" strokeWidth="9" />
+    <svg viewBox="0 0 100 100" className="pd-ring" role="img" aria-label={`${caption}: ${total}`}>
+      <circle cx="50" cy="50" r={R} fill="none" stroke="var(--line)" strokeWidth="8" />
       <circle
         cx="50"
         cy="50"
         r={R}
         fill="none"
-        stroke="var(--forest)"
-        strokeWidth="9"
+        stroke={accent}
+        strokeWidth="8"
         strokeLinecap="round"
-        strokeDasharray={`${share * circ} ${circ}`}
+        strokeDasharray={`${Math.max(share * circ, 0.001)} ${circ}`}
         transform="rotate(-90 50 50)"
+        style={{ transition: 'stroke-dasharray 500ms var(--ease)' }}
       />
-      <text x="50" y="49" className="ring-num">
+      <text x="50" y="50" className="ring-num">
         {total}
       </text>
-      <text x="50" y="63" className="ring-cap">
-        claims
+      <text x="50" y="64" className="ring-cap">
+        {caption}
       </text>
     </svg>
   )
@@ -98,53 +99,54 @@ export default function PolicyDashboard({ policy, onTrack, onFile }) {
 
   return (
     <section className="pd">
-      <header className="pd-head">
-        <div>
-          <p className="pd-kicker">Policy {policy.policy_number}</p>
+      <header className="pd-hero">
+        <div className="pd-hero-main">
+          <p className="pd-hero-kicker">Policy {policy.policy_number}</p>
           <h1>
             {policy.make} {policy.model}
           </h1>
-          <p className="pd-reg mono">{policy.vehicle_registration}</p>
+          <p className="pd-hero-reg mono">{policy.vehicle_registration}</p>
         </div>
-        <span className={`pd-valid ${isActive ? 'is-live' : 'is-over'}`}>
-          <Icon name={isActive ? 'check' : 'clock'} size={15} />
-          {isActive ? `Active till ${date(policy.end_date)}` : `Expired ${date(policy.end_date)}`}
-        </span>
+        <div className="pd-hero-side">
+          <span className={`pd-valid ${isActive ? 'is-live' : 'is-over'}`}>
+            <Icon name={isActive ? 'check' : 'clock'} size={15} />
+            {isActive ? `Active till ${date(policy.end_date)}` : `Expired ${date(policy.end_date)}`}
+          </span>
+          <div className="pd-hero-idv">
+            <span className="pd-hero-idv-label">Insured value (IDV)</span>
+            <span className="pd-hero-idv-num">{inr(policy.idv_inr)}</span>
+            <span className="pd-hero-idv-hint">The maximum we can pay for total loss or theft.</span>
+          </div>
+        </div>
       </header>
 
+      <div className="pd-strip">
+        <div className="pd-stat">
+          <span className="pd-stat-num">{stats.active}</span>
+          <span className="pd-stat-label">active claims</span>
+        </div>
+        <div className="pd-stat">
+          <span className="pd-stat-num">{stats.settled}</span>
+          <span className="pd-stat-label">settled</span>
+        </div>
+        <div className="pd-stat">
+          <span className="pd-stat-num">{inr(stats.estimated)}</span>
+          <span className="pd-stat-label">estimated payouts</span>
+        </div>
+        <div className="pd-stat">
+          <span className="pd-stat-num">{inr(stats.paid)}</span>
+          <span className="pd-stat-label">paid on settled</span>
+        </div>
+      </div>
+
       <div className="pd-cards">
-        <div className="pd-card">
-          <span className="pd-card-label">Insured value (IDV)</span>
-          <span className="pd-card-value">{inr(policy.idv_inr)}</span>
-          <span className="pd-card-hint">The maximum we can pay for total loss or theft.</span>
-        </div>
-        <div className="pd-card">
-          <span className="pd-card-label">No-claim bonus</span>
-          <span className="pd-card-value">
-            {policy.ncb_percent > 0 ? `${policy.ncb_percent}%` : 'None yet'}
-          </span>
-          <span className="pd-card-hint">
-            {policy.ncb_percent > 0
-              ? `${inr(ncbStake)} of your premium is this discount — it's at stake when you claim.`
-              : 'Earned claim-free year by year, starting at renewal.'}
-          </span>
-        </div>
-        <div className="pd-card">
-          <span className="pd-card-label">Your cover</span>
-          <span className="pd-card-cover">
-            <span className={`pd-chip ${policy.zero_dep_addon ? 'is-yes' : ''}`}>
-              <Icon name={policy.zero_dep_addon ? 'check' : 'alert'} size={13} />
-              Zero-dep {policy.zero_dep_addon ? 'add-on' : 'not added'}
-            </span>
-          </span>
-          <span className="pd-card-hint">
-            {policy.zero_dep_addon
-              ? 'No depreciation cut on replaced parts — we pay more of the bill.'
-              : 'Replaced parts are paid after depreciation, per our standard terms.'}
-          </span>
-        </div>
         <div className="pd-card pd-card-ring">
-          <Ring settled={stats.settled} total={stats.total} />
+          <Ring
+            share={stats.total ? stats.settled / stats.total : 0}
+            total={stats.total}
+            caption="claims"
+            accent="var(--emerald)"
+          />
           <div className="pd-ring-copy">
             <span className="pd-card-label">Your claims</span>
             <span className="pd-ring-line">
@@ -153,29 +155,61 @@ export default function PolicyDashboard({ policy, onTrack, onFile }) {
             <span className="pd-ring-line">
               <strong>{stats.settled}</strong> settled
             </span>
-            {stats.estimated > 0 ? (
-              <span className="pd-ring-line">
-                <strong>{inr(stats.estimated)}</strong> estimated payouts
-              </span>
-            ) : null}
-            {stats.paid > 0 ? (
-              <span className="pd-ring-line">
-                <strong>{inr(stats.paid)}</strong> paid on settled claims
-              </span>
-            ) : null}
-            {policy.zero_dep_addon && stats.zeroDep > 0 ? (
-              <span className="pd-ring-line">
-                Zero-dep used on <strong>{stats.zeroDep}</strong> claim{stats.zeroDep === 1 ? '' : 's'}
-              </span>
-            ) : null}
           </div>
         </div>
-      </div>
 
-      <div className="pd-actions">
-        <button type="button" className="btn btn-primary" onClick={onFile}>
-          <Icon name="file" size={16} /> File a new claim
-        </button>
+        {policy.zero_dep_addon ? (
+          <div className="pd-card pd-card-ring">
+            <Ring
+              share={stats.total ? stats.zeroDep / stats.total : 0}
+              total={stats.zeroDep}
+              caption="used"
+              accent="var(--lime-deep)"
+            />
+            <div className="pd-ring-copy">
+              <span className="pd-card-label">Zero-dep usage</span>
+              <span className="pd-ring-line">
+                Applied on <strong>{stats.zeroDep}</strong> of {stats.total} claim
+                {stats.total === 1 ? '' : 's'}
+              </span>
+              <span className="pd-ring-line pd-ring-dim">
+                No depreciation cut on parts — we pay more of the bill.
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="pd-card">
+            <span className="pd-card-label">Zero-dep cover</span>
+            <span className="pd-card-value">Not added</span>
+            <span className="pd-card-hint">
+              Replaced parts are paid after depreciation, per our standard terms.
+            </span>
+          </div>
+        )}
+
+        <div className="pd-card">
+          <span className="pd-card-label">No-claim bonus</span>
+          <span className="pd-card-value pd-card-ncb">
+            {policy.ncb_percent > 0 ? `${policy.ncb_percent}%` : 'None yet'}
+          </span>
+          <span className="pd-card-hint">
+            {policy.ncb_percent > 0
+              ? `${inr(ncbStake)} of your premium is this discount — it's at stake when you claim.`
+              : 'Earned claim-free year by year, starting at renewal.'}
+          </span>
+        </div>
+
+        <div className="pd-card pd-card-actions">
+          <span className="pd-card-label">Next step</span>
+          <button type="button" className="btn btn-primary" onClick={onFile}>
+            <Icon name="file" size={16} /> File a new claim
+          </button>
+          <span className="pd-card-hint">
+            {isActive
+              ? 'Two minutes, guided, saved as you go.'
+              : 'This policy has expired — new incidents may not be payable.'}
+          </span>
+        </div>
       </div>
 
       <section className="status-section">

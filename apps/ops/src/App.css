@@ -1203,3 +1203,151 @@
   .desk-body { grid-template-columns: 1fr; }
   .dash { padding: var(--space-4); }
 }
+
+/* --- S11d identity pass: midnight gradient rail, lime energy, money band ---- */
+
+/* the rail: midnight gradient, lime signal on the active desk */
+.rail {
+  background: var(--grad-nav);
+}
+
+.rail-nav button.is-active {
+  background: var(--nav-raised);
+  color: var(--paper);
+  box-shadow: inset 3px 0 0 var(--lime);
+}
+
+.rail-nav button:hover {
+  background: var(--nav-raised);
+  color: var(--paper);
+}
+
+.rail-note {
+  color: rgba(244, 243, 236, 0.55);
+}
+
+/* the page breathes: sage wash into ivory, no flat white */
+.desk-main {
+  background: linear-gradient(180deg, var(--paper-sage) 0%, var(--paper) 240px);
+}
+
+/* money band: the gradient hero, same family as the customer policy hero */
+.dash-hero {
+  background: var(--grad-hero);
+  color: var(--paper);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-2);
+  padding: var(--space-5) var(--space-6);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  flex-wrap: wrap;
+  position: relative;
+  overflow: hidden;
+}
+
+.dash-hero::after {
+  content: '';
+  position: absolute;
+  right: -80px;
+  top: -80px;
+  width: 240px;
+  height: 240px;
+  border: 1px solid rgba(244, 243, 236, 0.16);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.dash-hero-kicker {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--lime);
+}
+
+.dash-hero-num {
+  font-size: clamp(1.9rem, 3.4vw, 2.5rem);
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.1;
+  margin-top: 2px;
+}
+
+.dash-hero-sub {
+  font-size: var(--text-sm);
+  color: rgba(244, 243, 236, 0.75);
+}
+
+.dash-hero-side {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: stretch;
+}
+
+.dash-hero-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(244, 243, 236, 0.1);
+  border: 1px solid rgba(244, 243, 236, 0.28);
+  border-radius: 999px;
+  padding: 7px 15px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--paper);
+}
+
+.dash-hero-chip .icon { color: var(--lime); }
+
+.dash-hero-chip.is-bad {
+  background: rgba(160, 58, 46, 0.35);
+  border-color: rgba(246, 227, 223, 0.45);
+}
+
+.dash-hero-chip.is-bad .icon { color: #f2b8ad; }
+
+/* KPI cards: squircle corners, lime signal on hover, money pops */
+.dash-stats .stat-card {
+  border-radius: var(--radius-lg);
+  transition:
+    border-color var(--dur) var(--ease),
+    transform var(--dur) var(--ease),
+    box-shadow var(--dur) var(--ease);
+}
+
+.dash-stats .stat-card.is-link:hover {
+  border-color: var(--lime-deep);
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-1);
+}
+
+.stat-money {
+  color: var(--emerald-strong);
+}
+
+/* charts: crisper donut, lime bars, gradient trend */
+.donut-seg {
+  transition: opacity var(--dur) var(--ease);
+}
+
+.donut-seg:hover {
+  opacity: 0.82;
+}
+
+.typebar-fill {
+  background: var(--grad-lime);
+  border-radius: 999px;
+  transition: width 420ms var(--ease);
+}
+
+.trend-col {
+  background: var(--grad-hero);
+  border-radius: 3px 3px 0 0;
+  transition: height 420ms var(--ease);
+}
+
+.trend-col.is-empty {
+  background: var(--sage);
+}

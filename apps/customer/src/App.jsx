@@ -10,6 +10,7 @@ import './App.css'
 export default function App() {
   const [view, setView] = useState('home') // home | file | track | policy
   const [trackId, setTrackId] = useState('')
+  const [trackMode, setTrackMode] = useState('claim') // claim | history
   const [policyData, setPolicyData] = useState(null)
   const [prefill, setPrefill] = useState('')
   const [prefillType, setPrefillType] = useState('')
@@ -55,6 +56,16 @@ export default function App() {
             setPrefillType(claimType || '')
             setView('file')
           }}
+          onTrackPolicy={(policyNumber) => {
+            setTrackMode('claim')
+            setTrackId(policyNumber)
+            setView('track')
+          }}
+          onHistory={(policyNumber) => {
+            setTrackMode('history')
+            setTrackId(policyNumber)
+            setView('track')
+          }}
         />
       ) : null}
 
@@ -99,7 +110,7 @@ export default function App() {
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setView('home')}>
             ← Home
           </button>
-          <TrackClaim initialId={trackId} />
+          <TrackClaim initialId={trackId} historyMode={trackMode === 'history'} />
         </section>
       ) : null}
 

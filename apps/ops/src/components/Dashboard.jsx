@@ -100,13 +100,6 @@ export default function Dashboard({ onFilter, onOpenClaim }) {
     { label: 'Docs pending', value: summary.docs_pending, icon: 'file', filter: { status: 'DOCS_PENDING' } },
     { label: 'Settled', value: summary.settled, icon: 'check', filter: { status: 'SETTLED' } },
     {
-      label: 'Est. payouts',
-      value: inr(summary.estimated_payable_total),
-      icon: 'car',
-      small: true,
-      sub: `${inr(summary.settled_paid_total)} paid on settled`,
-    },
-    {
       label: 'SLA breaches',
       value: breaches,
       icon: 'alert',
@@ -137,6 +130,25 @@ export default function Dashboard({ onFilter, onOpenClaim }) {
           Refresh
         </button>
       </header>
+
+      {/* the money band: totals straight from /api/summary, never recomputed */}
+      <div className="dash-hero">
+        <div className="dash-hero-main">
+          <p className="dash-hero-kicker">Money on the desk</p>
+          <p className="dash-hero-num">{inr(summary.estimated_payable_total)}</p>
+          <p className="dash-hero-sub">
+            estimated payouts across {summary.active} active claim{summary.active === 1 ? '' : 's'}
+          </p>
+        </div>
+        <div className="dash-hero-side">
+          <span className="dash-hero-chip">
+            <Icon name="check" size={14} /> {inr(summary.settled_paid_total)} paid on settled
+          </span>
+          <span className={`dash-hero-chip${breaches ? ' is-bad' : ''}`}>
+            <Icon name="alert" size={14} /> {breaches} SLA breach{breaches === 1 ? '' : 'es'}
+          </span>
+        </div>
+      </div>
 
       <div className="dash-stats">
         {cards.map((card) => (
@@ -175,8 +187,8 @@ export default function Dashboard({ onFilter, onOpenClaim }) {
                   r={R}
                   fill="none"
                   stroke={seg.color}
-                  strokeWidth="16"
-                  strokeDasharray={`${Math.max(seg.len - 1.5, 0.5)} ${CIRC}`}
+                  strokeWidth="18"
+                  strokeDasharray={`${Math.max(seg.len - 3, 0.5)} ${CIRC}`}
                   strokeDashoffset={-seg.offset}
                   transform="rotate(-90 70 70)"
                   className="donut-seg"

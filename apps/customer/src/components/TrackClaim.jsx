@@ -10,7 +10,7 @@ import ErrorNote from './ErrorNote.jsx'
  * Claim tracking (§3.1): current status in plain words, what we need from the
  * customer, what happens next — all read from the persisted claim record.
  */
-export default function TrackClaim({ initialId = '' }) {
+export default function TrackClaim({ initialId = '', historyMode = false }) {
   const [query, setQuery] = useState(initialId)
   const [claim, setClaim] = useState(null)
   const [matches, setMatches] = useState(null)
@@ -30,7 +30,12 @@ export default function TrackClaim({ initialId = '' }) {
         setClaim(await fetchClaim(q.toUpperCase()))
       } else {
         const rows = await fetchClaims({ q, limit: 20 })
-        if (rows.length === 1) setClaim(rows[0].claim_id ? await fetchClaim(rows[0].claim_id) : null)
+        if (historyMode) {
+          // History view: the whole list is the point, even a single claim.
+          setMatches(rows)
+          if (rows.length === 0)
+            setError(`No claims filed on "${q}" yet. Check the policy number on your documents.`)
+        } else if (rows.length === 1) setClaim(rows[0].claim_id ? await fetchClaim(rows[0].claim_id) : null)
         else if (rows.length === 0)
           setError(`No claim found for "${q}". Check the claim ID (it looks like CL-0101) or the policy number on your documents.`)
         else setMatches(rows)
@@ -51,25 +56,36 @@ export default function TrackClaim({ initialId = '' }) {
 
   return (
     <div className="track">
-      <form onSubmit={search} className="track-search">
-        <input
-          className="control control-grow"
-          placeholder="Your claim ID (CL-…) or policy number…"
-          aria-label="Claim ID or policy number"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <button type="submit" className="btn btn-primary" disabled={!query.trim() || loading}>
-          {loading ? 'Looking…' : 'Find my claim'}
-        </button>
-      </form>
+      {historyMode ? (
+        <header className="track-head">
+          <h2>Claim history</h2>
+          <p className="step-hint">Everything filed on policy {query.trim().toUpperCase()}.</p>
+        </header>
+      ) : (
+        <form onSubmit={search} className="track-search">
+          <input
+            className="control control-grow"
+            placeholder="Your claim ID (CL-…) or policy number…"
+            aria-label="Claim ID or policy number"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button type="submit" className="btn btn-primary" disabled={!query.trim() || loading}>
+            {loading ? 'Looking…' : 'Find my claim'}
+          </button>
+        </form>
+      )}
 
       {loading ? <Loading label="Finding your claim…" /> : null}
       {error && !loading ? <ErrorNote message={error} /> : null}
 
       {matches ? (
         <div className="match-list">
-          <p className="step-hint">We found {matches.length} claims for that policy — pick yours:</p>
+          <p className="step-hint">
+            {historyMode
+              ? `${matches.length} claim${matches.length === 1 ? '' : 's'} on this policy — open one:`
+              : `We found ${matches.length} claims for that policy — pick yours:`}
+          </p>
           {matches.map((row) => (
             <button
               key={row.claim_id}
