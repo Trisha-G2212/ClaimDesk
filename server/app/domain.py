@@ -50,3 +50,8 @@ StatusValue = Literal[
 
 # --- Document types that can appear on any claim (union of B1 lists) ----------
 DOC_TYPES = ("RC", "DRIVING_LICENCE", "REPAIR_ESTIMATE", "PHOTOS", "FIR", "BOTH_KEYS")
+
+# --- M-3/M-5: money constants shared by payout, triage and SLA ----------------
+DEDUCTIBLE_INR = 1000  # M-3: compulsory deductible on every claim
+ZERO_DEP_CLAIM_LIMIT = 2  # M-5: zero-dep covers the first 2 approved claims in a policy year
+APPROVED_STATUSES = ("FAST_TRACK_APPROVED", "APPROVED", "SETTLED")  # M-5: what "approved" means

@@ -13,6 +13,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S4 | Ops app (queue + detail + actions) | ✅ done (2026-12-12) | Build ✓; live UI flows verified at desktop + mobile widths |
 | S5 | Customer app (filing stepper + tracking timeline) | ✅ done (2026-12-12) | Build ✓; full file→track→ops→track loop verified in browser |
 | S6 | Polish, device targets, README, Level 1 sign-off | ✅ done (2026-12-12) | §3.3 checklist verified; ops desktop + customer 360/390/430px verified |
+| S7 | L2: B1 doc check + Part A payout engine (pure, tested) | ✅ done (2026-12-12) | 94/94 tests; boundary/zero-dep/deductible/IDV-cap covered |
 
 ## Verified
 
@@ -70,6 +71,18 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
   360/390/430px across home, all six wizard steps (incl. long-word wrap and
   estimate lines) and tracking — zero horizontal overflow everywhere.
   All test claims removed via reset; no official-kit verification run.
+- 2026-12-12 (S7): Level 2 calculator stage — pure modules, no API/DB/UI
+  wiring yet. `services/documents.py` (B1 missing-document identification,
+  stable order) and `services/payout.py` (M-2 IDV cap, M-3 deductible, M-4
+  part-wise depreciation incl. metal by full-month age with day-of-month
+  boundaries, M-5 zero-dep with the 2-approved-claim limit, theft = IDV −
+  ₹1,000, exact Fraction arithmetic, one half-up rounding after the clamp,
+  structured explainable breakdown). 56 focused tests: metal band edges
+  (6/7, 12/13, 24/25, 36/37, 48/49, 60/61), leap-year and day boundaries,
+  per-part-type table, half-rupee rounding (once, not per line), deductible
+  floor, IDV cap, zero-dep applied/exhausted, theft, empty estimates, M-7
+  inclusive window. 94/94 total. No official practice data available yet —
+  expectations hand-derived from the PDFs only.
 - 2026-12-12 (S5): customer app — `npm run build` clean (246 kB JS / 76 kB
   gzip). In-browser verification on the running backend: policy verify
   (found/404 copy), incident step with type cards, garage picker with
@@ -93,8 +106,9 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. Level 2 (after Level 1 sign-off): rules engine in
-   `server/services/{triage,payout,sla}.py`, notifications outbox, Part C API
-   contract, `check_practice.py` verification — not started.
-2. When the official kit arrives: point `DATA_DIR` at it; add a mapping
-   adapter only if field names differ; re-run tests.
+1. S8: B2 flags + B3 triage (R1–R8, first match wins) wired to claim filing,
+   Part C create response (flags, estimated_payable_inr, missing_documents),
+   storing the payout breakdown and zero-dep exhaustion in the DB.
+2. S9: B4 notifications outbox; B5 SLA job + POST /api/admin/run-sla.
+3. When the official kit arrives: point `DATA_DIR` at it; add a mapping
+   adapter only if field names differ; re-run tests; run check_practice.py.
