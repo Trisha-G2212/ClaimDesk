@@ -14,6 +14,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S5 | Customer app (filing stepper + tracking timeline) | ✅ done (2026-12-12) | Build ✓; full file→track→ops→track loop verified in browser |
 | S6 | Polish, device targets, README, Level 1 sign-off | ✅ done (2026-12-12) | §3.3 checklist verified; ops desktop + customer 360/390/430px verified |
 | S7 | L2: B1 doc check + Part A payout engine (pure, tested) | ✅ done (2026-12-12) | 94/94 tests; boundary/zero-dep/deductible/IDV-cap covered |
+| S8 | L2: B2 flags + B3 triage (R1–R8) wired into filing, Part C contract | ✅ done (2026-12-12) | 137/137 tests; every rule + boundary + priority + duplicate + NCB |
 
 ## Verified
 
@@ -83,6 +84,24 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
   floor, IDV cap, zero-dep applied/exhausted, theft, empty estimates, M-7
   inclusive window. 94/94 total. No official practice data available yet —
   expectations hand-derived from the PDFs only.
+- 2026-12-12 (S8): Level 2 triage wired into filing — `services/triage.py`
+  (pure, DB-free): B2 flags in table order (EARLY_CLAIM <15d after start,
+  LATE_INTIMATION >7d, DUPLICATE_SUSPECTED within 3d excluding
+  REJECTED/AUTO_CLOSED siblings, TOTAL_LOSS_CANDIDATE gross >75% IDV and not
+  theft, HIGH_VALUE payout >₹1,00,000, ZERO_DEP_EXHAUSTED, NCB_ADVISORY via
+  R6), then B3 first-match-wins R1–R8 (R1/R2 → REJECT_RECOMMENDED with payout
+  0 — human confirms, never auto-REJECTED). POST /api/claims returns the exact
+  Part C six-field contract; the decision (matched rule, per-flag reasoning,
+  payout breakdown, NCB at stake) persists in claims.flags and is audited as
+  a SYSTEM STATUS_CHANGED event. 43 new tests, 137/137 total: every rule, all
+  flag boundaries (day 0/14/15, 7/8 days, 0/3/4 days, 75% exact/over, ₹1,00,000
+  and ₹25,000 exact/over, payout == NCB), rule priorities (R1>R2, R3>R4,
+  R4>R5, R5>R7, R6>R7), duplicate detection through a real second filing
+  (reasoning cites the sibling claim_id), zero-dep exhaustion driven via real
+  approvals, NCB customer-decision recorded through the ops status change.
+  M-6 exclusions have no structured input in the claim shape — R2 stays an
+  explicit hook the API never feeds; flagged, not invented. No
+  notifications/SLA yet (S9). Level 1 UI untouched.
 - 2026-12-12 (S5): customer app — `npm run build` clean (246 kB JS / 76 kB
   gzip). In-browser verification on the running backend: policy verify
   (found/404 copy), incident step with type cards, garage picker with
@@ -106,9 +125,8 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. S8: B2 flags + B3 triage (R1–R8, first match wins) wired to claim filing,
-   Part C create response (flags, estimated_payable_inr, missing_documents),
-   storing the payout breakdown and zero-dep exhaustion in the DB.
-2. S9: B4 notifications outbox; B5 SLA job + POST /api/admin/run-sla.
-3. When the official kit arrives: point `DATA_DIR` at it; add a mapping
+1. S9: B4 notifications outbox (per the event→template table) returned by the
+   create endpoint and persisted; B5 SLA job + POST /api/admin/run-sla
+   ({"actions": [...]}); surface flags/payout breakdown in the ops detail UI.
+2. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests; run check_practice.py.

@@ -80,6 +80,13 @@ def is_policy_active(policy: "PolicyTerms", incident_date: str) -> bool:
     return policy.start_date <= incident_date <= policy.end_date
 
 
+def ncb_at_stake_inr(policy: "PolicyTerms") -> int:
+    """M-9: the NCB the customer loses by claiming — ncb_percent x base OD
+    premium, rounded to the nearest rupee (half up, like the payout)."""
+    exact = Fraction(policy.ncb_percent * policy.base_od_premium_inr, 100)
+    return _round_half_up(exact)
+
+
 def _round_half_up(value: Fraction) -> int:
     return math.floor(value + Fraction(1, 2))
 
@@ -97,6 +104,8 @@ class PolicyTerms:
     start_date: str  # M-7 window
     end_date: str
     zero_dep_addon: bool = False  # M-5
+    ncb_percent: int = 0  # M-9: NCB discount percent at stake
+    base_od_premium_inr: int = 0  # M-9: NCB-at-stake base
 
 
 @dataclass(frozen=True)
@@ -245,3 +254,43 @@ def estimate_payout(
         floored=floored,
         estimated_payable_inr=payable,
     )
+
+
+def _money(value: Fraction) -> int | float:
+    """Exact rupee value for JSON: int when whole, else float. Depreciation
+    percentages divide by 100, so at most two decimals ever occur and the
+    float is exact."""
+    return int(value) if value.denominator == 1 else float(value)
+
+
+def breakdown_as_dict(breakdown: PayoutBreakdown) -> dict:
+    """The explainable breakdown as plain JSON-serialisable data, so the
+    decision stored on the claim (and shown to ops later) carries every
+    deduction."""
+    return {
+        "claim_type": breakdown.claim_type,
+        "theft": breakdown.theft,
+        "zero_dep_applied": breakdown.zero_dep_applied,
+        "zero_dep_reason": breakdown.zero_dep_reason,
+        "car_age_months": breakdown.car_age_months,
+        "lines": [
+            {
+                "part": line.part,
+                "part_type": line.part_type,
+                "gross_inr": line.gross_inr,
+                "depreciation_percent": line.depreciation_percent,
+                "depreciation_inr": _money(line.depreciation_inr),
+                "payable_inr": _money(line.payable_inr),
+            }
+            for line in breakdown.lines
+        ],
+        "gross_total_inr": _money(breakdown.gross_total_inr),
+        "depreciation_total_inr": _money(breakdown.depreciation_total_inr),
+        "subtotal_after_depreciation_inr": _money(breakdown.subtotal_after_depreciation_inr),
+        "deductible_inr": breakdown.deductible_inr,
+        "after_deductible_inr": _money(breakdown.after_deductible_inr),
+        "idv_cap_inr": breakdown.idv_cap_inr,
+        "capped": breakdown.capped,
+        "floored": breakdown.floored,
+        "estimated_payable_inr": breakdown.estimated_payable_inr,
+    }

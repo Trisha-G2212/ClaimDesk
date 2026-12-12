@@ -207,6 +207,21 @@ class ClaimCreateRequest(BaseModel):
         return [{"doc_type": doc, "provided": held} for doc, held in slots.items()]
 
 
+class ClaimTriageResponse(BaseModel):
+    """POST /api/claims response — Part C contract, exact field names:
+
+    {"claim_id", "status", "flags", "estimated_payable_inr",
+     "missing_documents", "notifications"}
+    """
+
+    claim_id: str
+    status: str
+    flags: list[str]
+    estimated_payable_inr: int
+    missing_documents: list[str]
+    notifications: list = []  # B4 outbox lands in the next stage; empty for now
+
+
 class StatusUpdateRequest(BaseModel):
     """Ops status change (§3.2). Vocabulary = STATUS_VALUES from the rules."""
 

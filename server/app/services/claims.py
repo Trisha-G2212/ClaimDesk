@@ -6,14 +6,18 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, or_, select
 
 from app.db.models import Claim, ClaimDocument, ClaimEvent, EstimateLine, Garage, Policy
+from app.domain import APPROVED_STATUSES
 from app.schemas import (
     ClaimCreateRequest,
     ClaimDetail,
     ClaimSummary,
+    ClaimTriageResponse,
     NoteCreateRequest,
     PolicyFull,
     StatusUpdateRequest,
 )
+from app.services import triage as triage_engine
+from app.services.payout import LineItem, PolicyTerms
 
 
 def get_claim(session: Session, claim_id: str) -> Claim | None:
@@ -126,10 +130,40 @@ def _get_or_404(session: Session, claim_id: str) -> Claim:
     return claim
 
 
-def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimDetail:
+def _approved_prior_count(session: Session, policy: Policy) -> int:
+    """M-5/B2: approved claims on this policy whose incident falls inside this
+    policy year's window. The claim being triaged is never approved yet, and
+    it is not inserted when this runs, so it cannot count itself."""
+    rows = session.exec(
+        select(Claim).where(
+            Claim.policy_id == policy.id,
+            Claim.status.in_(APPROVED_STATUSES),
+            Claim.incident_date >= policy.start_date,
+            Claim.incident_date <= policy.end_date,
+        )
+    ).all()
+    return len(rows)
+
+
+def _sibling_claims(session: Session, policy: Policy) -> list[tuple[str, str, str]]:
+    """(claim_id, status, incident_date) of every other claim on this policy —
+    the DUPLICATE_SUSPECTED evidence (B2); the claim_id makes the engine's
+    reasoning cite exactly which claim it was compared against."""
+    return [
+        (claim_id, status, incident_date)
+        for claim_id, status, incident_date in session.exec(
+            select(Claim.claim_id, Claim.status, Claim.incident_date).where(
+                Claim.policy_id == policy.id
+            )
+        ).all()
+    ]
+
+
+def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimTriageResponse:
     """File a claim: policy must verify, garage must exist, then one
-    transactional insert with the opening FILED event. Validation happens
-    before any write; a bad reference aborts with nothing persisted."""
+    transactional insert. B2 flags and B3 triage run inside the same
+    transaction (Part C), so a claim never rests in SUBMITTED: it lands
+    directly in its triaged status with the decision persisted and audited."""
     from app.services.policies import find_policy
 
     policy = find_policy(session, request.policy_number, request.vehicle_registration)
@@ -138,6 +172,32 @@ def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimDetail:
     garage = session.get(Garage, request.garage_id)
     if garage is None:
         raise LookupError("garage")
+
+    now = _now()  # one clock read: the triage input and the persisted row must agree
+    result = triage_engine.evaluate(
+        triage_engine.ClaimFacts(
+            claim_type=request.claim_type,
+            incident_date=request.incident_date,
+            reported_at=now,  # reported_at IS the filing moment (IST, no suffix)
+            provided_documents=request.documents,
+            estimate_lines=[
+                LineItem(part=line.part, part_type=line.part_type, amount_inr=line.amount_inr)
+                for line in request.estimate_lines
+            ],
+            garage_network=garage.network,
+            policy=PolicyTerms(
+                first_registration_date=policy.first_registration_date,
+                idv_inr=policy.idv_inr,
+                start_date=policy.start_date,
+                end_date=policy.end_date,
+                zero_dep_addon=policy.zero_dep_addon,
+                ncb_percent=policy.ncb_percent,
+                base_od_premium_inr=policy.base_od_premium_inr,
+            ),
+            approved_prior=_approved_prior_count(session, policy),
+            sibling_claims=tuple(_sibling_claims(session, policy)),
+        )
+    )
 
     now = _now()
     for attempt in range(3):
@@ -149,7 +209,9 @@ def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimDetail:
             incident_date=request.incident_date,
             reported_at=now,
             description=request.description.strip(),
-            status="SUBMITTED",  # provisional pre-triage state (DECISION_LOG #11)
+            status=result.status,
+            flags=result.decision,  # flags, matched rule, reasoning, payout breakdown
+            estimated_payable_inr=result.payout_inr,
             created_at=now,
             status_updated_at=now,
         )
@@ -171,8 +233,19 @@ def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimDetail:
                 claim_id=claim.id,
                 actor="CUSTOMER",
                 kind="FILED",
-                to_status="SUBMITTED",
+                to_status="SUBMITTED",  # the moment of entry; the engine moves it on
                 note=None,
+                created_at=now,
+            )
+        )
+        session.add(
+            ClaimEvent(
+                claim_id=claim.id,
+                actor="SYSTEM",
+                kind="STATUS_CHANGED",
+                from_status="SUBMITTED",
+                to_status=result.status,
+                note=result.decision["rule_outcome"],  # what the engine decided and why
                 created_at=now,
             )
         )
@@ -181,8 +254,14 @@ def create_claim(session: Session, request: ClaimCreateRequest) -> ClaimDetail:
         except IntegrityError:
             session.rollback()  # concurrent claim id race: retry with a new id
             continue
-        session.refresh(claim)
-        return claim_detail(session, claim)
+        return ClaimTriageResponse(
+            claim_id=claim.claim_id,
+            status=result.status,
+            flags=result.flags,
+            estimated_payable_inr=result.payout_inr,
+            missing_documents=result.missing_documents,
+            notifications=[],  # B4 outbox lands in the next stage
+        )
     raise RuntimeError("could not allocate a unique claim id")
 
 
