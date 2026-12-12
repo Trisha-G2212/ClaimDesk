@@ -10,7 +10,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S1 | Schema + seed loader + POST /api/admin/reset | ✅ done (2026-12-12) | 9/9 pytest pass (isolated DB); live reset verified |
 | S2 | Read APIs (policy verify, garages, claims list/detail) | ✅ done (2026-12-12) | 15 API tests + 9 DB tests pass (24/24); live HTTP verified |
 | S3 | Write APIs (create claim, status, note → audit events) | ✅ done (2026-12-12) | 14 write tests; 38/38 total; live lifecycle verified |
-| S4 | Ops app (queue + detail + actions) | ⬜ | — |
+| S4 | Ops app (queue + detail + actions) | ✅ done (2026-12-12) | Build ✓; live UI flows verified at desktop + mobile widths |
 | S5 | Customer app (filing stepper + tracking timeline) | ⬜ | — |
 | S6 | Polish, README final, Level 1 checklist pass | ⬜ | — |
 
@@ -48,6 +48,17 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 - 2026-12-12 (S3): live workflow on :8000 — created claim (201, SUBMITTED,
   B1∪held doc slots), status → DOCS_PENDING (audited), note appended,
   detail shows 3 events; admin/reset returned counts to seed state.
+- 2026-12-12 (S4): ops app — `npm run build` clean (234 kB JS / 73 kB gzip);
+  in-browser verification against the running backend: queue renders 13
+  claims with status/type/policy/garage-network/date; filters (status, type),
+  sort options and debounced search wired to GET /api/claims; master-detail
+  selection loads the full workspace (policy/coverage, incident, garage,
+  documents with missing-state chips, estimate with INR totals, audit
+  timeline); status change SUBMITTED→…→APPROVED and ops note executed through
+  the UI, history and queue refreshed from the DB afterwards; reset restored
+  13 seed claims; zero console errors; 390px/768px widths render the stacked
+  mobile layout (list view; detail view verified at desktop width only).
+  Backend regression: 38/38 tests still pass.
 
 ## Blockers
 
@@ -59,8 +70,9 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. S4: ops app — claims queue (filters/sort/search), one-screen claim detail,
-   status change + note actions wired to the new write APIs.
-2. S5: customer app — guided filing stepper + tracking timeline.
+1. S5: customer app — guided filing stepper (policy verify → type → incident →
+   garage → documents → estimate → submit) + tracking timeline, reusing the
+   shared tokens/components.
+2. S6: polish pass + README final + Level 1 checklist.
 3. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests.

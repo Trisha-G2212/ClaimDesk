@@ -1,0 +1,239 @@
+import { useState } from 'react'
+import { addNote, updateStatus } from '../api.js'
+import { inr, date, datetime, words } from '../format.js'
+import { STATUS_META, STATUS_ORDER } from '../status.js'
+import StatusBadge from './StatusBadge.jsx'
+import Loading from './Loading.jsx'
+import ErrorNote from './ErrorNote.jsx'
+import Section from './Section.jsx'
+
+/**
+ * One-screen review workspace: policy, incident, garage, documents, estimate,
+ * history — and the two ops actions. Everything the case needs, no paging.
+ */
+export default function DetailPanel({ claimId, detail, loading, error, onRetry, onMutated, onBack }) {
+  return (
+    <div className="detail">
+      <button type="button" className="btn btn-ghost btn-sm detail-back" onClick={onBack}>
+        ← Queue
+      </button>
+
+      {error ? <ErrorNote message={error.message} onRetry={onRetry} /> : null}
+      {loading && !detail ? <Loading label="Opening claim…" /> : null}
+      {!error && !loading && !detail ? (
+        <p className="detail-placeholder">Select a claim from the queue to review it here.</p>
+      ) : null}
+
+      {detail ? <ClaimReview key={detail.claim_id} detail={detail} onMutated={onMutated} /> : null}
+    </div>
+  )
+}
+
+function ClaimReview({ detail, onMutated }) {
+  const [actionError, setActionError] = useState(null)
+  const [saving, setSaving] = useState(false)
+
+  async function run(action) {
+    setSaving(true)
+    setActionError(null)
+    try {
+      await action()
+      await onMutated(detail.claim_id)
+    } catch (err) {
+      setActionError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <article className="review">
+      <header className="review-head">
+        <div>
+          <p className="review-kicker">{detail.policy.make} {detail.policy.model} · {words(detail.claim_type)}</p>
+          <h1>{detail.claim_id}</h1>
+          <p className="review-sub">Incident {date(detail.incident_date)} · Filed {datetime(detail.created_at)}</p>
+        </div>
+        <StatusBadge status={detail.status} />
+      </header>
+
+      <ActionBar detail={detail} saving={saving} run={run} error={actionError} />
+
+      <div className="review-grid">
+        <Section title="Policy & coverage">
+          <dl className="facts">
+            <div><dt>Policy</dt><dd className="mono">{detail.policy.policy_number}</dd></div>
+            <div><dt>Vehicle</dt><dd>{detail.policy.make} {detail.policy.model} · <span className="mono">{detail.policy.vehicle_registration}</span></dd></div>
+            <div><dt>First registered</dt><dd>{date(detail.policy.first_registration_date)}</dd></div>
+            <div><dt>Cover window</dt><dd>{date(detail.policy.start_date)} – {date(detail.policy.end_date)}</dd></div>
+            <div><dt>IDV</dt><dd>{inr(detail.policy.idv_inr)}</dd></div>
+            <div><dt>Zero-dep add-on</dt><dd>{detail.policy.zero_dep_addon ? 'Yes' : 'No'}</dd></div>
+            <div><dt>NCB at stake</dt><dd>{detail.policy.ncb_percent}% of {inr(detail.policy.base_od_premium_inr)} premium</dd></div>
+          </dl>
+        </Section>
+
+        <Section title="Incident & garage">
+          <dl className="facts">
+            <div><dt>Incident date</dt><dd>{date(detail.incident_date)}</dd></div>
+            <div><dt>Reported</dt><dd>{datetime(detail.reported_at)}</dd></div>
+            <div><dt>Garage</dt><dd>{detail.garage.name}, {detail.garage.city}</dd></div>
+            <div>
+              <dt>Repair mode</dt>
+              <dd className={detail.garage.network ? 'net-yes' : 'net-no'}>
+                {detail.garage.network ? 'Network · cashless' : 'Non-network · customer pays, then reimbursement'}
+              </dd>
+            </div>
+          </dl>
+          <p className="narrative">{detail.description}</p>
+        </Section>
+
+        <Section title="Documents">
+          <ul className="docs">
+            {detail.documents.map((doc) => (
+              <li key={doc.doc_type} className={doc.provided ? 'doc doc-have' : 'doc doc-missing'}>
+                <span className="doc-mark" aria-hidden="true">{doc.provided ? '✓' : '✗'}</span>
+                <span className="doc-name">{words(doc.doc_type)}</span>
+                <span className="doc-state">{doc.provided ? 'On file' : 'Missing'}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+
+        <Section title="Repair estimate" aside={detail.estimate_lines.length > 0 ? <span className="section-aside">gross, before depreciation</span> : null}>
+          {detail.estimate_lines.length === 0 ? (
+            <p className="section-empty">No estimate lines yet — the garage can add them.</p>
+          ) : (
+            <table className="lines">
+              <thead>
+                <tr><th scope="col">Part</th><th scope="col">Type</th><th scope="col" className="num">Amount</th></tr>
+              </thead>
+              <tbody>
+                {detail.estimate_lines.map((line, i) => (
+                  <tr key={`${line.part}-${i}`}>
+                    <td>{line.part}</td>
+                    <td className="muted">{words(line.part_type)}</td>
+                    <td className="num mono">{inr(line.amount_inr)}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <th scope="row" colSpan={2}>Gross total</th>
+                  <td className="num mono">{inr(detail.estimate_lines.reduce((sum, l) => sum + l.amount_inr, 0))}</td>
+                </tr>
+                {detail.estimated_payable_inr != null ? (
+                  <tr className="payable">
+                    <th scope="row" colSpan={2}>Recorded payable</th>
+                    <td className="num mono">{inr(detail.estimated_payable_inr)}</td>
+                  </tr>
+                ) : null}
+              </tfoot>
+            </table>
+          )}
+        </Section>
+
+        <Section title="History" aside={<span className="section-aside">audit trail</span>}>
+          <ol className="timeline">
+            {[...detail.events].reverse().map((event, i) => (
+              <li key={`${event.created_at}-${i}`} className="timeline-item">
+                <p className="timeline-meta">
+                  <span className="mono">{datetime(event.created_at)}</span>
+                  <span className={`actor actor-${event.actor.toLowerCase()}`}>{event.actor}</span>
+                  <span className="timeline-kind">
+                    {event.kind === 'STATUS_CHANGED'
+                      ? `${words(event.from_status || '—')} → ${words(event.to_status)}`
+                      : words(event.kind)}
+                  </span>
+                </p>
+                {event.note ? <p className="timeline-note">{event.note}</p> : null}
+              </li>
+            ))}
+          </ol>
+        </Section>
+      </div>
+    </article>
+  )
+}
+
+function ActionBar({ detail, saving, run, error }) {
+  const [nextStatus, setNextStatus] = useState('')
+  const [statusNote, setStatusNote] = useState('')
+  const [note, setNote] = useState('')
+
+  return (
+    <div className="actions">
+      <div className="action-block">
+        <label className="action-label" htmlFor="next-status">Change status</label>
+        <div className="action-row">
+          <select
+            id="next-status"
+            className="control"
+            value={nextStatus}
+            onChange={(e) => setNextStatus(e.target.value)}
+            disabled={saving}
+          >
+            <option value="">Choose status…</option>
+            {STATUS_ORDER.filter((s) => s !== detail.status).map((s) => (
+              <option key={s} value={s}>{STATUS_META[s].label}</option>
+            ))}
+          </select>
+          <input
+            type="text"
+            className="control control-grow"
+            placeholder="Optional note with the change…"
+            aria-label="Note with status change"
+            value={statusNote}
+            onChange={(e) => setStatusNote(e.target.value)}
+            disabled={saving || !nextStatus}
+          />
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!nextStatus || saving}
+            onClick={() =>
+              run(async () => {
+                await updateStatus(detail.claim_id, nextStatus, statusNote)
+                setNextStatus('')
+                setStatusNote('')
+              })
+            }
+          >
+            {saving ? 'Saving…' : 'Update status'}
+          </button>
+        </div>
+      </div>
+
+      <div className="action-block">
+        <label className="action-label" htmlFor="ops-note">Add note</label>
+        <div className="action-row">
+          <input
+            id="ops-note"
+            type="text"
+            className="control control-grow"
+            placeholder="What the next person handling this claim should know…"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            disabled={saving}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary"
+            disabled={!note.trim() || saving}
+            onClick={() =>
+              run(async () => {
+                await addNote(detail.claim_id, note)
+                setNote('')
+              })
+            }
+          >
+            {saving ? 'Saving…' : 'Add note'}
+          </button>
+        </div>
+      </div>
+
+      {error ? (
+        <p className="action-error" role="alert">{error}</p>
+      ) : null}
+    </div>
+  )
+}

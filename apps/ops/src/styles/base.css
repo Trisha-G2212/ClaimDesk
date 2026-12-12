@@ -1,5 +1,4 @@
-/* Minimal reset + base element styles. Everything else lives beside the
-   components that use it; tokens.css is the source of truth. */
+/* Minimal reset + base element styles. Tokens are the source of truth. */
 *,
 *::before,
 *::after {
@@ -18,7 +17,7 @@ body {
   color: var(--ink-900);
   font-family: var(--font-ui);
   font-size: var(--text-md);
-  line-height: 1.55;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -27,14 +26,39 @@ h2,
 h3 {
   font-family: var(--font-display);
   font-weight: 600;
-  line-height: 1.15;
+  line-height: 1.2;
+  margin: 0;
+}
+
+p {
   margin: 0;
 }
 
 a {
-  color: var(--accent-strong);
+  color: var(--emerald-strong);
 }
 
 button {
   font: inherit;
+  cursor: pointer;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
 }

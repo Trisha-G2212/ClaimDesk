@@ -1,52 +1,58 @@
 /*
  * ClaimDesk design tokens — the single source of visual truth.
- * Identity direction: "underwriting ledger". Warm paper, deep ink-green,
- * one signal accent, serif display + workhorse UI sans. No gradients.
+ * Identity: "working ledger". Ivory paper, midnight-slate navigation,
+ * deep forest + emerald for primary actions, sage for quiet surfaces,
+ * amber strictly for attention. Serif display + workhorse UI sans.
  * Apps consume tokens only via var(--*) — never hard-code hex values.
  */
 :root {
-  /* Ink & paper */
-  --paper: #f7f5ef;
-  --paper-raised: #fffdf8;
-  --ink-900: #17251f;
-  --ink-700: #2c3b33;
-  --ink-500: #5c6b62;
-  --ink-300: #9aa69d;
-  --line: #ddd8c9;
-  --line-strong: #b9b3a1;
+  /* Paper & ink */
+  --paper: #f7f6f2; /* ivory */
+  --paper-raised: #ffffff;
+  --nav: #18232f; /* midnight slate — top bar / navigation */
+  --ink-900: #18232f;
+  --ink-700: #3a4652;
+  --ink-500: #66717c;
+  --ink-300: #9aa3ac;
 
-  /* Signal accent (brand green) + attention */
-  --accent: #1c6e4a;
-  --accent-strong: #125236;
-  --accent-wash: #e3ede5;
-  --amber: #9a6a12;
-  --amber-wash: #f6ecd7;
-  --red: #a03428;
-  --red-wash: #f5e2de;
+  /* Hairlines */
+  --line: #e3e1d8;
+  --line-strong: #c9c6b9;
 
-  /* Type: display serif for headings/wordmark, UI sans for everything else */
+  /* Actions & surfaces */
+  --forest: #142f2b; /* primary action */
+  --emerald: #267a65; /* brand accent, links, focus */
+  --emerald-strong: #1d5f4e;
+  --sage: #dde8e2; /* subtle surface / selection */
+  --sage-wash: #edf3ef;
+
+  /* Attention & errors */
+  --amber: #c58b36; /* attention only */
+  --amber-wash: #f7eddb;
+  --red: #a03a2e;
+  --red-wash: #f6e3df;
+
+  /* Type */
   --font-display: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
   --font-ui: 'Avenir Next', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', monospace;
 
   --text-xs: 0.75rem;
-  --text-sm: 0.875rem;
-  --text-md: 1rem;
-  --text-lg: 1.25rem;
-  --text-xl: 1.6rem;
-  --text-2xl: 2.1rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.1875rem;
+  --text-xl: 1.5rem;
 
-  /* Space scale (4px base) */
+  /* Space scale (4px base) — compact, desk-like */
   --space-1: 0.25rem;
   --space-2: 0.5rem;
   --space-3: 0.75rem;
   --space-4: 1rem;
   --space-6: 1.5rem;
   --space-8: 2rem;
-  --space-12: 3rem;
 
-  /* Edges & depth: flat, hairline borders, shadow used sparingly */
-  --radius-sm: 4px;
-  --radius-md: 8px;
-  --shadow-1: 0 1px 2px rgba(23, 37, 31, 0.06), 0 4px 16px rgba(23, 37, 31, 0.07);
+  /* Edges & depth: hairlines first, shadow only for floating layers */
+  --radius-sm: 3px;
+  --radius-md: 6px;
+  --shadow-1: 0 1px 2px rgba(24, 35, 47, 0.08), 0 6px 20px rgba(24, 35, 47, 0.09);
 }
