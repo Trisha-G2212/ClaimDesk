@@ -18,6 +18,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S9 | L2: B4 notification outbox + B5 SLA job + POST /api/admin/run-sla | ✅ done (2026-12-12) | 149/149 tests; every trigger, SLA boundary, repeat-dedup, reset |
 | S10 | L2 surfaced in both apps: decision/payout/SLA/outbox in ops, payout/NCB-decision/automated timeline in customer; SLA scheduler (config-gated) | ✅ done (2026-12-12) | 153/153 tests; both builds clean; both journeys verified live in browser |
 | S11 | Visual redesign: ops command centre (sidebar, live summary cards, SVG charts, click-through filters) + customer policy dashboard (IDV/NCB/cover cards, claims ring, history ledger); premium styling across both apps | ✅ done (2026-12-12) | 156/156 tests (3 new summary tests); both builds clean; command centre + policy dashboard + filter click-throughs verified live in browser, zero console errors |
+| S11b | Landing reduced to one field: policy number → morphing card with file/track destinations; track demands registration inline before showing claims; file prefills the wizard | ✅ done (2026-12-12) | Landing flows verified live (ask→choose→verify→dashboard, ask→choose→file prefill, wrong-registration 404 copy); 156/156 tests; builds clean |
 
 ## Verified
 
