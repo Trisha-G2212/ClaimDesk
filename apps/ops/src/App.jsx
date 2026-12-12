@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchClaim, fetchClaims, fetchHealth } from './api.js'
 import QueuePanel from './components/QueuePanel.jsx'
 import DetailPanel from './components/DetailPanel.jsx'
+import Dashboard from './components/Dashboard.jsx'
+import Icon from './components/Icon.jsx'
 import './App.css'
 
 const DEFAULT_FILTERS = { q: '', status: '', claim_type: '', sort: 'created_at', order: 'desc' }
@@ -19,6 +21,7 @@ export default function App() {
 
   const [mobileView, setMobileView] = useState('list')
   const [backendDown, setBackendDown] = useState(false)
+  const [view, setView] = useState('dashboard') // dashboard | queue
   const requestId = useRef(0)
 
   const loadList = useCallback(async (currentFilters) => {
@@ -85,44 +88,75 @@ export default function App() {
 
   return (
     <div className="desk">
-      <header className="deskbar">
+      <aside className="rail">
         <span className="wordmark">
           ClaimDesk <em>Ops</em>
         </span>
-        <span className="deskbar-note">claims desk · every action is audited</span>
-      </header>
+        <nav className="rail-nav" aria-label="Workspace">
+          <button
+            type="button"
+            className={view === 'dashboard' ? 'is-active' : ''}
+            onClick={() => setView('dashboard')}
+          >
+            <Icon name="bolt" size={16} /> Command centre
+          </button>
+          <button
+            type="button"
+            className={view === 'queue' ? 'is-active' : ''}
+            onClick={() => setView('queue')}
+          >
+            <Icon name="file" size={16} /> Claims queue
+          </button>
+        </nav>
+        <span className="rail-note">every action is audited</span>
+      </aside>
 
-      {backendDown ? (
-        <p className="backend-banner" role="alert">
-          The ClaimDesk backend is not responding. Start it on port 8000, then retry.
-        </p>
-      ) : null}
+      <div className="desk-main">
+        {backendDown ? (
+          <p className="backend-banner" role="alert">
+            The ClaimDesk backend is not responding. Start it on port 8000, then retry.
+          </p>
+        ) : null}
 
-      <div className={`desk-body${mobileView === 'detail' ? ' show-detail' : ''}`}>
-        <aside className="desk-queue" aria-label="Claims queue">
-          <QueuePanel
-            claims={claims}
-            filters={filters}
-            onFilters={setFilters}
-            loading={listLoading}
-            error={listError}
-            onRetry={() => loadList(filters)}
-            selectedId={selectedId}
-            onSelect={selectClaim}
+        {view === 'dashboard' ? (
+          <Dashboard
+            onFilter={(patch) => {
+              setFilters({ ...DEFAULT_FILTERS, ...patch })
+              setView('queue')
+            }}
+            onOpenClaim={(claimId) => {
+              setView('queue')
+              selectClaim(claimId)
+            }}
           />
-        </aside>
+        ) : (
+          <div className={`desk-body${mobileView === 'detail' ? ' show-detail' : ''}`}>
+            <aside className="desk-queue" aria-label="Claims queue">
+              <QueuePanel
+                claims={claims}
+                filters={filters}
+                onFilters={setFilters}
+                loading={listLoading}
+                error={listError}
+                onRetry={() => loadList(filters)}
+                selectedId={selectedId}
+                onSelect={selectClaim}
+              />
+            </aside>
 
-        <main className="desk-detail" aria-label="Claim review">
-          <DetailPanel
-            claimId={selectedId}
-            detail={detail}
-            loading={detailLoading}
-            error={detailError}
-            onRetry={() => selectedId && loadDetail(selectedId)}
-            onMutated={refreshAfterMutation}
-            onBack={() => setMobileView('list')}
-          />
-        </main>
+            <main className="desk-detail" aria-label="Claim review">
+              <DetailPanel
+                claimId={selectedId}
+                detail={detail}
+                loading={detailLoading}
+                error={detailError}
+                onRetry={() => selectedId && loadDetail(selectedId)}
+                onMutated={refreshAfterMutation}
+                onBack={() => setMobileView('list')}
+              />
+            </main>
+          </div>
+        )}
       </div>
     </div>
   )

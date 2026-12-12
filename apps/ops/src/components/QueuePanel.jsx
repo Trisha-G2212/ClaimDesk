@@ -1,5 +1,6 @@
 import { CLAIM_TYPES, STATUS_ORDER, STATUS_META, REVIEW_STATUSES } from '../status.js'
 import { date, words } from '../format.js'
+import Icon from './Icon.jsx'
 import StatusBadge from './StatusBadge.jsx'
 import EmptyState from './EmptyState.jsx'
 import Loading from './Loading.jsx'
@@ -22,6 +23,21 @@ export default function QueuePanel({
   const shown = claims ? claims.length : 0
   const filtered =
     filters.q || filters.status || filters.claim_type || filters.sort !== 'created_at'
+
+  // Actionable summary counts, derived from the loaded queue (API data, not
+  // invented): clicking a card applies the matching real filter.
+  const counts = { review: 0, docs: 0, money: 0, all: shown }
+  for (const c of claims || []) {
+    if (REVIEW_STATUSES.includes(c.status)) counts.review += 1
+    else if (c.status === 'DOCS_PENDING') counts.docs += 1
+    else if (['FAST_TRACK_APPROVED', 'APPROVED', 'SETTLED'].includes(c.status)) counts.money += 1
+  }
+  const strip = [
+    { label: 'All in queue', count: counts.all, icon: 'file', tone: '' },
+    { label: 'Needs review', count: counts.review, icon: 'alert', tone: 'amber' },
+    { label: 'Docs pending', count: counts.docs, icon: 'clock', tone: '' },
+    { label: 'On track to pay', count: counts.money, icon: 'check', tone: 'good' },
+  ]
 
   return (
     <div className="queue">
@@ -77,6 +93,15 @@ export default function QueuePanel({
             <option value="status:asc">Status A–Z</option>
             <option value="claim_id:asc">Claim ID</option>
           </select>
+        </div>
+        <div className="queue-strip" role="group" aria-label="Queue summary">
+          {strip.map((s) => (
+            <div key={s.label} className={`stat${s.tone ? ` stat-${s.tone}` : ''}`}>
+              <Icon name={s.icon} size={15} />
+              <span className="stat-count">{s.count}</span>
+              <span className="stat-label">{s.label}</span>
+            </div>
+          ))}
         </div>
       </div>
 

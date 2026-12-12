@@ -4,6 +4,7 @@ import { inr, date, words } from '../format.js'
 import { CLAIM_TYPES, DOC_LABELS, PART_TYPES, REQUIRED_DOCS } from '../status.js'
 import Loading from './Loading.jsx'
 import ErrorNote from './ErrorNote.jsx'
+import Icon from './Icon.jsx'
 
 const STEPS = ['Policy', 'Incident', 'Garage', 'Documents', 'Estimate', 'Review']
 
@@ -24,7 +25,7 @@ const EMPTY_FORM = {
  * The guided claim journey (§3.1): six small steps, everything preserved,
  * plain words, no wrong turns. Ends with the tracking ID confirmation.
  */
-export default function FileClaim({ onTracked }) {
+export default function FileClaim({ onTracked, onPolicyDashboard }) {
   const [step, setStep] = useState(0)
   const [form, setForm] = useState(EMPTY_FORM)
   const [error, setError] = useState(null)
@@ -70,7 +71,17 @@ export default function FileClaim({ onTracked }) {
       {error ? <ErrorNote message={error} /> : null}
 
       <div className="wizard-body">
-        {step === 0 && <PolicyStep form={form} update={update} busy={busy} setBusy={setBusy} onNext={() => go(1)} setError={setError} />}
+        {step === 0 && (
+          <PolicyStep
+            form={form}
+            update={update}
+            busy={busy}
+            setBusy={setBusy}
+            onNext={() => go(1)}
+            setError={setError}
+            onPolicyDashboard={onPolicyDashboard}
+          />
+        )}
         {step === 1 && <IncidentStep form={form} update={update} onNext={() => go(2)} onBack={() => go(0)} />}
         {step === 2 && <GarageStep form={form} update={update} onNext={() => go(3)} onBack={() => go(1)} />}
         {step === 3 && <DocumentsStep form={form} update={update} onNext={() => go(4)} onBack={() => go(2)} />}
@@ -110,7 +121,7 @@ export default function FileClaim({ onTracked }) {
 
 /* --- step 1: policy ------------------------------------------------------- */
 
-function PolicyStep({ form, update, busy, setBusy, onNext, setError }) {
+function PolicyStep({ form, update, busy, setBusy, onNext, setError, onPolicyDashboard }) {
   const [checked, setChecked] = useState(null)
 
   async function verify(event) {
@@ -179,6 +190,11 @@ function PolicyStep({ form, update, busy, setBusy, onNext, setError }) {
           <button type="button" className="btn btn-primary" onClick={onNext}>
             Continue
           </button>
+          {onPolicyDashboard ? (
+            <button type="button" className="btn btn-ghost" onClick={() => onPolicyDashboard(checked)}>
+              See everything on this policy <Icon name="arrow" size={15} />
+            </button>
+          ) : null}
         </div>
       ) : null}
     </section>

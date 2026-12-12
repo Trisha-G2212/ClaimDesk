@@ -34,6 +34,9 @@ async function request(path, options = {}) {
 
 export const fetchHealth = () => request('/api/health')
 
+/** Command-centre aggregates (Stage 11): rendered as-is, never recomputed. */
+export const fetchSummary = () => request('/api/summary')
+
 export function fetchClaims(params) {
   const clean = Object.fromEntries(
     Object.entries(params || {}).filter(([, v]) => v !== '' && v != null),

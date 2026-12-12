@@ -3,6 +3,7 @@ import { addNote, updateStatus } from '../api.js'
 import { inr, date, datetime, words } from '../format.js'
 import { STATUS_META, STATUS_ORDER, REVIEW_STATUSES } from '../status.js'
 import StatusBadge from './StatusBadge.jsx'
+import Icon from './Icon.jsx'
 import Loading from './Loading.jsx'
 import ErrorNote from './ErrorNote.jsx'
 import Section from './Section.jsx'
@@ -174,6 +175,11 @@ function DecisionBanner({ detail }) {
     <div className={`decision${needsReview ? ' decision-review' : ''}`} role="status">
       <div className="decision-head">
         <span className="decision-rule mono">{decision.matched_rule}</span>
+        <Icon
+          name={needsReview ? 'alert' : 'bolt'}
+          size={16}
+          className={needsReview ? 'decision-icon' : 'decision-icon ok'}
+        />
         <span className="decision-title">
           {needsReview ? 'Needs human review — automated triage says:' : 'Automated triage says:'}
         </span>

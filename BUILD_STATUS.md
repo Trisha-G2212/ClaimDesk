@@ -17,9 +17,21 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S8 | L2: B2 flags + B3 triage (R1–R8) wired into filing, Part C contract | ✅ done (2026-12-12) | 137/137 tests; every rule + boundary + priority + duplicate + NCB |
 | S9 | L2: B4 notification outbox + B5 SLA job + POST /api/admin/run-sla | ✅ done (2026-12-12) | 149/149 tests; every trigger, SLA boundary, repeat-dedup, reset |
 | S10 | L2 surfaced in both apps: decision/payout/SLA/outbox in ops, payout/NCB-decision/automated timeline in customer; SLA scheduler (config-gated) | ✅ done (2026-12-12) | 153/153 tests; both builds clean; both journeys verified live in browser |
+| S11 | Visual redesign: ops command centre (sidebar, live summary cards, SVG charts, click-through filters) + customer policy dashboard (IDV/NCB/cover cards, claims ring, history ledger); premium styling across both apps | ✅ done (2026-12-12) | 156/156 tests (3 new summary tests); both builds clean; command centre + policy dashboard + filter click-throughs verified live in browser, zero console errors |
 
 ## Verified
 
+- 2026-12-12 (S11): `/api/summary` aggregates (counts, money sums of stored
+  engine output, status/type counters, 30-day trend, SLA-breach ids from
+  persisted notifications) — 3 data-driven tests assert the dashboard can
+  never disagree with the claims list. Ops command centre verified live:
+  stat cards, donut + legend, type bars, trend, urgent list all from real
+  seed data; "Docs pending" legend click-through landed on the queue with
+  the filter applied and 3 rows. Customer policy dashboard (MP-1002) shows
+  IDV ₹6,20,000, NCB 20% (₹3,700 at stake), zero-dep chip, 1 active claim
+  with amber docs flag; row click-through opens tracking. Both builds clean
+  (ops 250 kB/77 gz, customer 260 kB/80 gz); zero console errors; DB reset
+  to seed afterwards.
 - 2026-12-12 (S0): Python 3.15 + fastapi 0.168.0 / sqlmodel 0.0.50 /
   pydantic 2.14.4 / sqlalchemy 2.1.10 install and import cleanly.
 - 2026-12-12 (S0): backend boots on :8000, `GET /api/health` →

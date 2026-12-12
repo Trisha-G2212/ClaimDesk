@@ -2,11 +2,14 @@ import { useEffect, useState } from 'react'
 import { fetchHealth } from './api.js'
 import FileClaim from './components/FileClaim.jsx'
 import TrackClaim from './components/TrackClaim.jsx'
+import PolicyDashboard from './components/PolicyDashboard.jsx'
+import Icon from './components/Icon.jsx'
 import './App.css'
 
 export default function App() {
-  const [view, setView] = useState('home') // home | file | track
+  const [view, setView] = useState('home') // home | file | track | policy
   const [trackId, setTrackId] = useState('')
+  const [policyData, setPolicyData] = useState(null)
   const [backendOk, setBackendOk] = useState(true)
 
   useEffect(() => {
@@ -36,7 +39,13 @@ export default function App() {
 
       {view === 'home' ? (
         <section className="hero">
-          <h1>Filing a claim should be the easy part of a bad day.</h1>
+          <div className="hero-emblem" aria-hidden="true">
+            <Icon name="shield" size={30} />
+          </div>
+          <p className="hero-kicker">ClaimDesk motor insurance</p>
+          <h1>
+            Filing a claim should be the <em>easy</em> part of a bad day.
+          </h1>
           <p className="hero-lede">
             Tell us what happened in plain words, choose a garage, and follow every step — no phone
             queues, no guessing what we need from you.
@@ -44,11 +53,18 @@ export default function App() {
 
           <div className="home-choices">
             <button type="button" className="choice" onClick={() => setView('file')}>
-              <span className="choice-title">File a claim</span>
-              <span className="choice-hint">
-                A few short steps. Take them one at a time — we save everything as you go.
+              <span className="choice-icon" aria-hidden="true">
+                <Icon name="file" size={22} />
               </span>
-              <span className="choice-cta">Start →</span>
+              <span className="choice-copy">
+                <span className="choice-title">File a claim</span>
+                <span className="choice-hint">
+                  A few short steps. Take them one at a time — we save everything as you go.
+                </span>
+                <span className="choice-cta">
+                  Start <Icon name="arrow" size={16} />
+                </span>
+              </span>
             </button>
             <button
               type="button"
@@ -58,13 +74,32 @@ export default function App() {
                 setView('track')
               }}
             >
-              <span className="choice-title">Track a claim</span>
-              <span className="choice-hint">
-                Where things stand, what we need from you, and what happens next.
+              <span className="choice-icon" aria-hidden="true">
+                <Icon name="search" size={22} />
               </span>
-              <span className="choice-cta">Check status →</span>
+              <span className="choice-copy">
+                <span className="choice-title">Track a claim</span>
+                <span className="choice-hint">
+                  Where things stand, what we need from you, and what happens next.
+                </span>
+                <span className="choice-cta">
+                  Check status <Icon name="arrow" size={16} />
+                </span>
+              </span>
             </button>
           </div>
+
+          <ul className="hero-points">
+            <li>
+              <Icon name="clock" size={17} /> Files in about two minutes
+            </li>
+            <li>
+              <Icon name="check" size={17} /> Every status explained in plain words
+            </li>
+            <li>
+              <Icon name="car" size={17} /> Cashless at 4 network garages
+            </li>
+          </ul>
         </section>
       ) : null}
 
@@ -78,6 +113,26 @@ export default function App() {
               setTrackId(claimId)
               setView('track')
             }}
+            onPolicyDashboard={(policy) => {
+              setPolicyData(policy)
+              setView('policy')
+            }}
+          />
+        </section>
+      ) : null}
+
+      {view === 'policy' && policyData ? (
+        <section className="page">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setView('home')}>
+            ← Home
+          </button>
+          <PolicyDashboard
+            policy={policyData}
+            onTrack={(claimId) => {
+              setTrackId(claimId)
+              setView('track')
+            }}
+            onFile={() => setView('file')}
           />
         </section>
       ) : null}
