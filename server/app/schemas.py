@@ -6,7 +6,9 @@ policy_number, garages by id+name/city in list contexts.
 """
 from typing import Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from app.domain import DOC_TYPES, PART_TYPES, REQUIRED_DOCS_BY_TYPE
 
 
 class PolicyVerifyRequest(BaseModel):
@@ -140,3 +142,89 @@ class ClaimDetail(ClaimSummary):
 ClaimTypeFilter = Literal["accident", "theft", "flood", "glass"]
 ClaimSortField = Literal["created_at", "incident_date", "status", "claim_id"]
 ClaimSortOrder = Literal["asc", "desc"]
+
+
+# --- Stage 3: write-side schemas ------------------------------------------------
+
+class EstimateLineIn(BaseModel):
+    """One estimate line from the customer or the garage (M-4 part types)."""
+
+    part: str = Field(min_length=1, max_length=120)
+    part_type: str = Field(min_length=1, max_length=20)
+    amount_inr: int = Field(gt=0, description="Whole rupees")
+
+    @field_validator("part_type")
+    @classmethod
+    def _known_part_type(cls, value: str) -> str:
+        value = value.strip().lower()
+        if value not in PART_TYPES:
+            raise ValueError(f"part_type must be one of: {', '.join(PART_TYPES)}")
+        return value
+
+
+class ClaimCreateRequest(BaseModel):
+    """Filing payload (problem statement §3.1).
+
+    estimate_lines may be empty — the garage can add them later (§3.1 'or let
+    the garage add them', DECISION_LOG #4).
+    """
+
+    policy_number: str = Field(min_length=1, max_length=64)
+    vehicle_registration: str = Field(min_length=1, max_length=32)
+    claim_type: ClaimTypeFilter
+    incident_date: str = Field(description="YYYY-MM-DD")
+    description: str = Field(min_length=1, max_length=4000)
+    garage_id: int
+    documents: list[str] = Field(default_factory=list, description="Doc types the customer already holds")
+    estimate_lines: list[EstimateLineIn] = Field(default_factory=list)
+
+    @field_validator("incident_date")
+    @classmethod
+    def _valid_date(cls, value: str) -> str:
+        try:
+            from datetime import date
+
+            return date.fromisoformat(value).isoformat()
+        except ValueError:
+            raise ValueError("incident_date must be a valid YYYY-MM-DD date")
+
+    @field_validator("documents")
+    @classmethod
+    def _known_doc_types(cls, value: list[str]) -> list[str]:
+        cleaned = [v.strip().upper() for v in value]
+        unknown = [v for v in cleaned if v not in DOC_TYPES]
+        if unknown:
+            raise ValueError(f"unknown document types: {', '.join(sorted(set(unknown)))}")
+        return cleaned
+
+    def document_slots(self) -> list[dict]:
+        """Doc rows to persist: B1-required types for this claim type plus
+        anything extra the customer holds; provided = held by customer."""
+        required = REQUIRED_DOCS_BY_TYPE[self.claim_type]
+        slots = {doc: doc in set(self.documents) for doc in required}
+        for doc in self.documents:
+            slots.setdefault(doc, True)
+        return [{"doc_type": doc, "provided": held} for doc, held in slots.items()]
+
+
+class StatusUpdateRequest(BaseModel):
+    """Ops status change (§3.2). Vocabulary = STATUS_VALUES from the rules."""
+
+    status: str = Field(min_length=1, max_length=64)
+    note: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("status")
+    @classmethod
+    def _known_status(cls, value: str) -> str:
+        value = value.strip().upper()
+        from app.domain import STATUS_VALUES
+
+        if value not in STATUS_VALUES:
+            raise ValueError(f"status must be one of: {', '.join(STATUS_VALUES)}")
+        return value
+
+
+class NoteCreateRequest(BaseModel):
+    """Ops note (§3.2). Notes never change the status or the SLA clock."""
+
+    note: str = Field(min_length=1, max_length=2000)

@@ -9,7 +9,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S0 | Scaffold: 2 Vite apps + FastAPI, health endpoint, ports, env, docs | ✅ done (2026-12-12) | 3 services boot; `/api/health` 200; both UIs render + reach backend |
 | S1 | Schema + seed loader + POST /api/admin/reset | ✅ done (2026-12-12) | 9/9 pytest pass (isolated DB); live reset verified |
 | S2 | Read APIs (policy verify, garages, claims list/detail) | ✅ done (2026-12-12) | 15 API tests + 9 DB tests pass (24/24); live HTTP verified |
-| S3 | Write APIs (create claim, status, note → audit events) | ⬜ | — |
+| S3 | Write APIs (create claim, status, note → audit events) | ✅ done (2026-12-12) | 14 write tests; 38/38 total; live lifecycle verified |
 | S4 | Ops app (queue + detail + actions) | ⬜ | — |
 | S5 | Customer app (filing stepper + tracking timeline) | ⬜ | — |
 | S6 | Polish, README final, Level 1 checklist pass | ⬜ | — |
@@ -38,6 +38,16 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 - 2026-12-12 (S2): live HTTP on :8000 — verify 200, unknown 404, garages 200,
   claims list 200 (13 rows), filter status=DOCS_PENDING, detail 200 with
   documents/lines/events, unknown claim 404.
+- 2026-12-12 (S3): 38/38 tests pass — 14 write-API tests added: create
+  success (transactional counts: +1 claim, +4 doc slots, +2 lines, +1 event),
+  empty estimate lines allowed, sequential unique CL-ids, unknown
+  policy/garage and invalid inputs persist NOTHING, status change audit
+  (from→to, note), same-status 409, invalid status 422, note without SLA-clock
+  change, full FILED→STATUS_CHANGED→NOTE→STATUS_CHANGED lifecycle, reset
+  restores 13 seed claims afterwards.
+- 2026-12-12 (S3): live workflow on :8000 — created claim (201, SUBMITTED,
+  B1∪held doc slots), status → DOCS_PENDING (audited), note appended,
+  detail shows 3 events; admin/reset returned counts to seed state.
 
 ## Blockers
 
@@ -49,7 +59,8 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. S3: write APIs — create claim (customer), status change + note (ops),
-   all appending claim_events audit rows.
-2. When the official kit arrives: point `DATA_DIR` at it; add a mapping
+1. S4: ops app — claims queue (filters/sort/search), one-screen claim detail,
+   status change + note actions wired to the new write APIs.
+2. S5: customer app — guided filing stepper + tracking timeline.
+3. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests.

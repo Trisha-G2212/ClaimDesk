@@ -1,12 +1,15 @@
-"""Claims read endpoints (queue + detail). Write endpoints arrive in Stage 3."""
+"""Claims endpoints: queue + detail reads (Stage 2), writes (Stage 3)."""
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlmodel import Session
 
 from app.db.session import get_session
 from app.schemas import (
+    ClaimCreateRequest,
     ClaimSortField,
     ClaimSortOrder,
     ClaimTypeFilter,
+    NoteCreateRequest,
+    StatusUpdateRequest,
 )
 from app.services import claims as claim_service
 
@@ -46,3 +49,42 @@ def get_claim(claim_id: str, session: Session = Depends(get_session)):
     if claim is None:
         raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
     return claim_service.claim_detail(session, claim)
+
+
+@router.post("", status_code=201)
+def create_claim(body: ClaimCreateRequest, session: Session = Depends(get_session)):
+    """File a claim (§3.1). Policy number + registration must verify; the
+    garage must exist; estimate lines may be empty (garage adds them later).
+    Everything — claim, document slots, estimate lines, opening FILED event —
+    is written in one transaction; invalid input persists nothing."""
+    try:
+        return claim_service.create_claim(session, body)
+    except LookupError as exc:
+        if str(exc) == "policy":
+            raise HTTPException(
+                status_code=404,
+                detail="No policy found for that policy number and vehicle registration combination.",
+            )
+        raise HTTPException(status_code=404, detail="Garage not found.")
+
+
+@router.patch("/{claim_id}/status")
+def change_status(
+    claim_id: str, body: StatusUpdateRequest, session: Session = Depends(get_session)
+):
+    """Ops status change (§3.2), recorded in the audit trail. 409 if the
+    claim already carries the requested status."""
+    try:
+        return claim_service.change_status(session, claim_id, body)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
+
+
+@router.post("/{claim_id}/notes")
+def add_note(claim_id: str, body: NoteCreateRequest, session: Session = Depends(get_session)):
+    """Ops note (§3.2), appended to the same audit trail without touching
+    the status or the SLA clock."""
+    try:
+        return claim_service.add_note(session, claim_id, body)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
