@@ -11,7 +11,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S2 | Read APIs (policy verify, garages, claims list/detail) | ✅ done (2026-12-12) | 15 API tests + 9 DB tests pass (24/24); live HTTP verified |
 | S3 | Write APIs (create claim, status, note → audit events) | ✅ done (2026-12-12) | 14 write tests; 38/38 total; live lifecycle verified |
 | S4 | Ops app (queue + detail + actions) | ✅ done (2026-12-12) | Build ✓; live UI flows verified at desktop + mobile widths |
-| S5 | Customer app (filing stepper + tracking timeline) | ⬜ | — |
+| S5 | Customer app (filing stepper + tracking timeline) | ✅ done (2026-12-12) | Build ✓; full file→track→ops→track loop verified in browser |
 | S6 | Polish, README final, Level 1 checklist pass | ⬜ | — |
 
 ## Verified
@@ -59,6 +59,18 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
   13 seed claims; zero console errors; 390px/768px widths render the stacked
   mobile layout (list view; detail view verified at desktop width only).
   Backend regression: 38/38 tests still pass.
+- 2026-12-12 (S5): customer app — `npm run build` clean (246 kB JS / 76 kB
+  gzip). In-browser verification on the running backend: policy verify
+  (found/404 copy), incident step with type cards, garage picker with
+  cashless tags, B1 document checklist with reassuring counter, estimate
+  defer-to-garage default, review → submit → confirmation with tracking ID
+  (CL-0114, CL-0115), auto-search tracking with status guide (what's
+  happening / needed from you / next), amber missing-documents box, friendly
+  timeline. Customer→ops→customer loop verified: ops moved CL-0115 to
+  DOCS_PENDING with a note; customer tracking immediately showed "Documents
+  needed" plus the note. DB reset to 13 seed claims afterwards; zero console
+  errors; 390px/768px widths verified for home, wizard and tracking.
+  Backend regression: 38/38 tests still pass.
 
 ## Blockers
 
@@ -70,9 +82,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 
 ## Next
 
-1. S5: customer app — guided filing stepper (policy verify → type → incident →
-   garage → documents → estimate → submit) + tracking timeline, reusing the
-   shared tokens/components.
-2. S6: polish pass + README final + Level 1 checklist.
-3. When the official kit arrives: point `DATA_DIR` at it; add a mapping
+1. S6: polish pass — end-to-end checklist (§3.3), README final (≤3 commands,
+   architecture diagram, API docs), restart/reset demo, empty-state audit.
+2. When the official kit arrives: point `DATA_DIR` at it; add a mapping
    adapter only if field names differ; re-run tests.
