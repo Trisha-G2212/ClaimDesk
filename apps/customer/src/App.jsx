@@ -12,6 +12,7 @@ export default function App() {
   const [trackId, setTrackId] = useState('')
   const [policyData, setPolicyData] = useState(null)
   const [prefill, setPrefill] = useState('')
+  const [prefillType, setPrefillType] = useState('')
   const [backendOk, setBackendOk] = useState(true)
 
   useEffect(() => {
@@ -49,8 +50,9 @@ export default function App() {
             setPrefill(policyNumber)
             setView('file')
           }}
-          onOpenWizard={() => {
+          onOpenWizard={(claimType) => {
             setPrefill('')
+            setPrefillType(claimType || '')
             setView('file')
           }}
         />
@@ -63,6 +65,7 @@ export default function App() {
           </button>
           <FileClaim
             initialPolicy={prefill}
+            initialType={prefillType}
             onTracked={(claimId) => {
               setTrackId(claimId)
               setView('track')

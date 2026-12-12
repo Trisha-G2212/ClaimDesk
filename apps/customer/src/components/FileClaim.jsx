@@ -25,9 +25,9 @@ const EMPTY_FORM = {
  * The guided claim journey (§3.1): six small steps, everything preserved,
  * plain words, no wrong turns. Ends with the tracking ID confirmation.
  */
-export default function FileClaim({ onTracked, onPolicyDashboard, initialPolicy = '' }) {
+export default function FileClaim({ onTracked, onPolicyDashboard, initialPolicy = '', initialType = '' }) {
   const [step, setStep] = useState(0)
-  const [form, setForm] = useState({ ...EMPTY_FORM, policy_number: initialPolicy })
+  const [form, setForm] = useState({ ...EMPTY_FORM, policy_number: initialPolicy, claim_type: initialType })
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const [confirmed, setConfirmed] = useState(null)
