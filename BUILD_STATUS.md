@@ -7,7 +7,7 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | Stage | Scope | Status | Verified by |
 | --- | --- | --- | --- |
 | S0 | Scaffold: 2 Vite apps + FastAPI, health endpoint, ports, env, docs | ✅ done (2026-12-12) | 3 services boot; `/api/health` 200; both UIs render + reach backend |
-| S1 | Schema + seed loader + POST /api/admin/reset | ⛔ blocked on kit data | — |
+| S1 | Schema + seed loader + POST /api/admin/reset | ⬜ ready (synthetic fixtures) | — |
 | S2 | Read APIs (policy verify, garages, claims list/detail) | ⬜ | — |
 | S3 | Write APIs (create claim, status, note → audit events) | ⬜ | — |
 | S4 | Ops app (queue + detail + actions) | ⬜ | — |
@@ -26,11 +26,13 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 ## Blockers
 
 - Official student kit (`data/*.json`, `check_practice.py`, `server_stub.py`)
-  missing from repo. Blocks S1 (schema field names, status vocabulary, claim ID
-  format all come from the kit). No replacement data will be synthesized.
+  still not in the repo. Per DECISION_LOG #7, S1 proceeds on clearly labelled
+  synthetic fixtures in `server/fixtures/`, built only from the PDF rules.
+  Fixture-derived field names/statuses stay provisional until the kit arrives.
 
 ## Next
 
-1. Obtain kit → copy `data/` into `Data/` (gitignored until committed
-   deliberately).
-2. S1: SQLModel schema finalized against real seed JSON + reset endpoint.
+1. S1: SQLModel schema from PDF-defined shapes + synthetic fixtures +
+   seed loader (`DATA_DIR` configurable) + `POST /api/admin/reset`.
+2. When the official kit arrives: point `DATA_DIR` at it and re-verify
+   seed/reset — no application changes expected.

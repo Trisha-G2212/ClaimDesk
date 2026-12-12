@@ -51,16 +51,20 @@ below works. Do not implement Level 2/3 features early.
   no generic card-grid dashboards.
 - No placeholder dashboards; build real screens per stage or leave an
   intentional stage note.
-- Reference files in ACKO_Reference/ and datasets in Data/ are never modified
-  or regenerated. Never invent claim IDs, statuses or field names.
+- Official files in ACKO_Reference/ and Data/ are never modified or regenerated.
 
-## Blockers (do not fake around them)
+## Datasets & fixtures
 
-- Official student kit missing: `data/policies.json`, `garages.json`,
+- The official student kit (`data/policies.json`, `garages.json`,
   `seed_claims.json`, `practice_claims.json`, `practice_expected.json`,
-  `check_practice.py`, `starter/server_stub.py`. Integration pending.
-- Consequence: schema field names for estimate lines and the full status
-  vocabulary are provisional until the kit arrives — see DECISION_LOG.md.
+  `check_practice.py`, `starter/server_stub.py`) is NOT in the repo. The PDFs
+  in ACKO_Reference/ are the authoritative business source.
+- Synthetic dev fixtures live in `server/fixtures/` — clearly labelled,
+  derived only from rules in the PDFs, never mixed with official data.
+- The seed loader reads a configurable `DATA_DIR` (default: fixtures/), so
+  importing the official kit later is a data swap, not a code rewrite.
+- Never invent business rules beyond the PDFs, and never hard-code logic
+  around specific fixture records (IDs, statuses, amounts).
 
 ## Current state
 
