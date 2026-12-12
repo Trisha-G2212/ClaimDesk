@@ -1,0 +1,76 @@
+/* Ops shell: dense, desk-like frame. Queue replaces desk-empty in Stage 4. */
+.desk {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+}
+
+.deskbar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 2px solid var(--ink-900);
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.wordmark em {
+  font-style: italic;
+  color: var(--accent-strong);
+}
+
+.deskbar-note {
+  font-size: var(--text-xs);
+  color: var(--ink-300);
+  font-family: var(--font-mono);
+}
+
+.desk-empty {
+  margin-top: var(--space-12);
+}
+
+.desk-empty h1 {
+  font-size: var(--text-xl);
+  max-width: 34ch;
+}
+
+.desk-empty p {
+  color: var(--ink-500);
+  max-width: 56ch;
+}
+
+.status-line {
+  margin-top: auto;
+  padding-top: var(--space-6);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  font-family: var(--font-mono);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-300);
+}
+
+.status-line[data-state='ok'] .status-dot {
+  background: var(--accent);
+}
+
+.status-line[data-state='down'] .status-dot {
+  background: var(--red);
+}

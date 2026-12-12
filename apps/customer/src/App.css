@@ -1,0 +1,81 @@
+/* Customer shell: editorial, spacious, no cards-grid. */
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4) var(--space-8);
+}
+
+.masthead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.wordmark {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--accent-strong);
+}
+
+.masthead-tag {
+  font-size: var(--text-sm);
+  color: var(--ink-500);
+}
+
+.hero {
+  margin-top: var(--space-12);
+}
+
+.hero h1 {
+  font-size: var(--text-2xl);
+  max-width: 30ch;
+}
+
+.hero p {
+  color: var(--ink-700);
+  max-width: 52ch;
+}
+
+.hero-note {
+  font-size: var(--text-sm);
+  color: var(--ink-300);
+}
+
+.status-line {
+  margin-top: auto;
+  padding-top: var(--space-6);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-xs);
+  color: var(--ink-500);
+  font-family: var(--font-mono);
+}
+
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-300);
+}
+
+.status-line[data-state='ok'] .status-dot {
+  background: var(--accent);
+}
+
+.status-line[data-state='down'] .status-dot {
+  background: var(--red);
+}
+
+@media (max-width: 480px) {
+  .hero {
+    margin-top: var(--space-8);
+  }
+}
