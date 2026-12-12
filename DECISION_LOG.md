@@ -15,3 +15,4 @@ course changes.
 9. 13:36: I gate POST /api/admin/reset to non-production environments (403 otherwise) because a destructive endpoint must never be reachable when real evaluation data is live.
 10. 13:37: I let only APPROVED/SETTLED fixture claims carry a decided payable amount over inventing engine outputs for the rest, because payouts before Level 2 exists must look human-decided, not pre-computed.
 11. 13:38: PROVISIONAL (needs kit/PO confirmation): a freshly filed claim starts at status SUBMITTED before triage, and the fixture JSON shape is our documented contract — the official kit may need a field-mapping adapter in the seed loader.
+12. 13:41: I made policy verification fail closed — an unknown policy number and a registration mismatch return the same 404 — over field-specific errors, because confirming the registration while the policy number has a typo would leak data in the guided filing flow.
