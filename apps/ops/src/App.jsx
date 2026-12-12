@@ -3,6 +3,7 @@ import { fetchClaim, fetchClaims, fetchHealth } from './api.js'
 import QueuePanel from './components/QueuePanel.jsx'
 import DetailPanel from './components/DetailPanel.jsx'
 import Dashboard from './components/Dashboard.jsx'
+import OpsAssistant from './components/OpsAssistant.jsx'
 import Icon from './components/Icon.jsx'
 import './App.css'
 
@@ -88,6 +89,7 @@ export default function App() {
 
   return (
     <div className="desk">
+      <OpsAssistant />
       <aside className="rail">
         <span className="wordmark">
           ClaimDesk <em>Ops</em>

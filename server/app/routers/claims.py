@@ -8,6 +8,7 @@ from app.schemas import (
     ClaimSortField,
     ClaimSortOrder,
     ClaimTypeFilter,
+    EstimateUpdateRequest,
     NcbDecisionRequest,
     NoteCreateRequest,
     StatusUpdateRequest,
@@ -87,6 +88,17 @@ def add_note(claim_id: str, body: NoteCreateRequest, session: Session = Depends(
     the status or the SLA clock."""
     try:
         return claim_service.add_note(session, claim_id, body)
+    except LookupError:
+        raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
+
+
+@router.patch("/{claim_id}/estimate")
+def update_estimate(claim_id: str, body: EstimateUpdateRequest, session: Session = Depends(get_session)):
+    """Ops repair assessment (Level 3): replace the itemised estimate; the
+    deterministic engine re-triages the claim and the new payout/status are
+    persisted and audited. Customer portal sees the update on next read."""
+    try:
+        return claim_service.update_estimate(session, claim_id, body)
     except LookupError:
         raise HTTPException(status_code=404, detail=f"Claim '{claim_id}' not found.")
 

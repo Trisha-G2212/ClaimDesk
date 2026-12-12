@@ -70,16 +70,33 @@ Base URL: `http://localhost:8000` · interactive docs at `/docs`
 - **PATCH /api/claims/{id}/status** — change status, optional note.
   Request body: `{"status":"DOCS_PENDING","note":"..."}` → audited event.
 - **POST /api/claims/{id}/notes** — add an ops note → audited event.
+- **PATCH /api/claims/{id}/estimate** *(Level 3)* — ops repair assessment:
+  replace the itemised estimate; the deterministic engine re-triages the
+  claim (status, flags, payout) in one audited transaction.
 - **POST /api/agent/draft** *(Level 3)* — the claim-filing assistant. The
-  customer's own words in, a structured claim draft out: what we extracted,
-  what's still missing, a rules-engine estimate, and the full tool log.
-  Requires `ACKO_LLM_API_KEY` in the environment (503 without it). The model
-  acts only through read-only tools; nothing is filed here.
+  customer's own words (+ optional document attachments the model reads)
+  in, a structured claim draft out: what we extracted, what's still missing,
+  a rules-engine estimate, and the full tool log. Requires an LLM key for
+  the selected provider in the environment (503 without it). The model acts
+  only through read-only tools; nothing is filed here.
+- **POST /api/agent/draft/{id}/message** — the customer answers the
+  assistant's question; the same session, draft and tool log continue.
+- **PATCH /api/agent/draft/{id}** — the customer edits the draft card
+  (human action, no model involved; every field re-validated server-side).
 - **POST /api/agent/confirm** — the customer's explicit yes on a draft.
   Refuses (409) while anything is still missing.
 - **POST /api/agent/submit** — files the confirmed draft through the same
   write path as `POST /api/claims`. One-shot; refuses (409) unless the
   customer confirmed first. The model can never set that flag.
+- **POST /api/agent/ops/ask** *(Level 3)* — "Ask ClaimDesk AI" for ops:
+  grounded, read-only answers about claims, documents, SLA and payouts,
+  with the engine's own rule citations and the tool log attached. No write
+  tool exists.
+
+Both AI features run on a configurable provider: `ACKO_LLM_PROVIDER=acko`
+(the buildathon OpenAI-compatible gateway) or `gemini` (Google, supports
+document reading via attachments). Keys come only from the environment
+(`ACKO_LLM_API_KEY` / `GEMINI_API_KEY`) and never reach the frontend or logs.
 
 Every mutation appends to `claim_events` — the audit trail for ops and the
 customer's timeline are the same persisted record.

@@ -22,9 +22,26 @@ Update after every verified stage. Keep it short enough to re-read in 30s.
 | S11c | Bold two-column landing: statement hero + gate card, quick-start claim-type circles (preselect wizard type), live cashless-garage fact, journey-preview art card (real statuses), rings/sparkle ornament — same palette | ✅ done (2026-12-12) | Desktop + 845px verified live; Theft bubble → wizard preselect verified; gate flows re-checked; 156/156 tests; builds clean |
 | S11d | Identity pass: lime accent + gradients + sage wash tokens, icon nav (File/Track/My policy/History) with intent-aware gate, gradient policy hero with IDV + financial strip + zero-dep/claims rings, ops money band + lime bars + gradient trend, wizard step transitions | ✅ done (2026-12-12) | All four nav intents + type bubble + Docs-pending click-through verified live; ring class collision + missing space tokens found and fixed; 156/156 tests; both builds clean |
 | S12 | Level 3 foundation (option 3A): /api/agent draft→confirm→submit; bounded tool-calling loop over the buildathon gateway (env-configured); tools = policy verify, garage lookup, B1 docs, engine estimate, gated submission; every call logged; UI intentionally not started | ✅ done (2026-12-12) | 166/166 tests (10 new, scripted fake LLM, no network/credit); live 503-without-key verified on restarted backend; DB reset to seed |
+| S13 | Level 3 completion sprint: Gemini as a second provider behind one client (pure wire converters, thought-signature echo, document attachments); customer AI chat view (Landing CTA + nav bubble → describe → editable draft card → confirm → file → track); ops repair-assessment editor (PATCH /estimate, engine re-run) + "Ask ClaimDesk AI" read-only panel | ✅ done (2026-12-12) | 186/186 tests (20 new incl. provider conversion + no-key-leak checks); live Gemini verified: chat, 3-tool customer round, grounded 2-turn ops answer; 429/503 degrade honestly over HTTP; both builds clean; backend restarted with all 7 new routes |
 
 ## Verified
 
+- 2026-12-12 (S13): provider abstraction verified both ways. Gemini live
+  (real key from the environment): trivial chat OK; the customer agent ran a
+  real 3-tool round (verify_policy / find_garage / document_requirements,
+  all ok=true in the tool log); the ops assistant produced a grounded 2-turn
+  answer quoting the real desk summary (13 claims, per-status counts) and
+  theft document requirements. Found and fixed LIVE: Gemini 3.x rejects
+  follow-up turns whose functionCall parts lost their thoughtSignature —
+  signatures now echo through the converters, covered by a round-trip unit
+  test. Quota exhaustion (429) degrades to a friendly error state over HTTP
+  (200 + status:"error"), never a crash or a simulated answer. The customer
+  draft's final emit_draft turn could not be re-run live after the free-tier
+  quota ran out — the identical multi-turn mechanics (tools + signature echo)
+  were proven by the ops answer and the scripted suite. acko gateway path is
+  byte-identical to the Stage 12 client (unit-tested URL, Bearer header,
+  body). 186/186 tests; both app builds clean; backend restarted with all
+  seven Level 3 routes registered.
 - 2026-12-12 (S12): agent foundation verified against a scripted fake LLM
   (no network, no credit): happy-path draft absorbs policy/type/date/garage/
   documents, resolves the garage name server-side, and returns a REAL engine

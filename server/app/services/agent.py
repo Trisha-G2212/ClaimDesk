@@ -33,7 +33,7 @@ from datetime import date, datetime, timedelta
 
 from app.core.config import settings
 from app.db.models import Garage, Policy
-from app.domain import PART_TYPES, REQUIRED_DOCS_BY_TYPE
+from app.domain import REQUIRED_DOCS_BY_TYPE
 from app.schemas import ClaimCreateRequest
 from app.services import claims as claim_service
 from app.services import documents as document_service
@@ -66,6 +66,12 @@ Rules you must never break:
   type needs, and record the ones they say they already have.
 - Use estimate_payout only after the policy is verified; it runs our real
   rules engine, so never quote a number you did not get from it.
+- If a document is attached to a message, read it: record document TYPES it
+  shows (e.g. RC, DRIVING_LICENCE, FIR) in `documents`. Never claim to have
+  read a document that is not attached.
+- NEVER ask about repair costs or repair amounts. Our workshop team assesses
+  the repair estimate with the garage later. If the customer mentions amounts,
+  reassure them the garage and our team handle the figures.
 - Claim types are exactly: accident, theft, flood, glass.
 - Dates are YYYY-MM-DD. Resolve words like "yesterday" against today's date.
 - When you have everything the customer can give, call emit_draft exactly
@@ -148,18 +154,9 @@ TOOL_SCHEMAS = [
                         "items": {"type": "string"},
                         "description": "Document types the customer says they already hold",
                     },
-                    "estimate_lines": {
-                        "type": "array",
-                        "items": {
-                            "type": "object",
-                            "properties": {
-                                "part": {"type": "string"},
-                                "part_type": {"type": "string", "enum": ["plastic", "rubber", "fibreglass", "glass", "paint", "labour", "metal"]},
-                                "amount_inr": {"type": "integer"},
-                            },
-                        },
-                        "description": "Only damage items the customer explicitly described",
-                    },
+                    # repair costs are assessed by operations later — the
+                    # customer is never asked for amounts, so the model has
+                    # no field to invent them into
                     "question": {"type": "string", "description": "What you still need from the customer, in their language"},
                 },
                 "required": ["description"],
@@ -320,9 +317,17 @@ TOOL_DISPATCH = {
 
 # --- the bounded loop ---------------------------------------------------------
 
-def run_draft(session, description: str, policy_number: str = "", vehicle_registration: str = "") -> dict:
+def run_draft(
+    session,
+    description: str,
+    policy_number: str = "",
+    vehicle_registration: str = "",
+    attachments: list | None = None,
+) -> dict:
     """One assistant run: text in, a structured draft (or a question / error)
-    out. Every model turn is bounded; every tool call is logged."""
+    out. Every model turn is bounded; every tool call is logged. Attachments
+    (name/mime/data_b64) are optional document extracts the model reads but
+    never fetches itself."""
     if not settings.llm_enabled:
         raise AgentError("AGENT_NOT_CONFIGURED", "The AI assistant is not configured on this server.")
 
@@ -346,8 +351,9 @@ def run_draft(session, description: str, policy_number: str = "", vehicle_regist
         "description": description.strip(),
     }
     state["draft"] = {k: v for k, v in base_draft.items() if v}
+    state["attachments"] = attachments or []
 
-    messages = [
+    state["messages"] = [
         {"role": "system", "content": SYSTEM_PROMPT.format(today=date.today().isoformat())},
         {
             "role": "user",
@@ -360,17 +366,30 @@ def run_draft(session, description: str, policy_number: str = "", vehicle_regist
         },
     ]
 
+    _run_loop(session, state)
+    _finalise(session, state)
+    DRAFT_SESSIONS[state["session_id"]] = state
+    return _public(state)
+
+
+def _run_loop(session, state: dict) -> None:
+    """The bounded model loop, shared by the first draft and follow-up
+    messages. Mutates state in place; never raises for model failures."""
+    messages = state["messages"]
     try:
         for _ in range(MAX_TURNS):
-            response = llm.chat(
-                {
-                    "model": settings.llm_model,
-                    "messages": messages,
-                    "tools": TOOL_SCHEMAS,
-                    "tool_choice": "auto",
-                    "temperature": 0,
-                }
-            )
+            payload = {
+                "model": settings.llm_model,
+                "messages": messages,
+                "tools": TOOL_SCHEMAS,
+                "tool_choice": "auto",
+                "temperature": 0,
+            }
+            if state.get("attachments"):
+                # inline_data parts on the latest user turn (Gemini path);
+                # acko provider answers with an honest unsupported error.
+                payload["attachments"] = state["attachments"]
+            response = llm.chat(payload)
             message = (response.get("choices") or [{}])[0].get("message") or {}
             calls = message.get("tool_calls") or []
             if not calls:
@@ -406,7 +425,7 @@ def run_draft(session, description: str, policy_number: str = "", vehicle_regist
                     logger.info(
                         "agent tool=%s ok=%s session=%s args=%s", name, entry["ok"], state["session_id"], args
                     )
-                messages.append({"role": "tool", "tool_call_id": call.get("id", name), "content": result})
+                messages.append({"role": "tool", "tool_call_id": call.get("id", name), "name": name, "content": result})
             else:
                 continue
             break  # emit_draft ended the run
@@ -416,6 +435,10 @@ def run_draft(session, description: str, policy_number: str = "", vehicle_regist
         state["error"] = exc.message
         state["error_code"] = exc.code
 
+
+def _finalise(session, state: dict) -> None:
+    """Post-loop derivation: resolve the garage name, recompute what's
+    missing and the engine estimate, and set the status honestly."""
     if state["draft"]:
         _resolve_garage(session, state)
         state["missing"] = _missing(state)
@@ -428,7 +451,70 @@ def run_draft(session, description: str, policy_number: str = "", vehicle_regist
         state["estimate"] = None
         state["status"] = "error" if state["error"] else "needs_info"
 
-    DRAFT_SESSIONS[state["session_id"]] = state
+
+def follow_up(session, session_id: str, message: str, attachments: list | None = None) -> dict:
+    """The customer answered the assistant's question. The conversation
+    continues in the SAME session — same draft, same tool log — and the loop
+    bound applies per run, not per conversation."""
+    state = DRAFT_SESSIONS.get(session_id)
+    if state is None:
+        raise AgentError("SESSION_NOT_FOUND", "This draft has expired. Please describe the incident again.")
+    if state.get("submitted"):
+        raise AgentError("ALREADY_SUBMITTED", "This draft was already filed.")
+    text = (message or "").strip()
+    if not text:
+        raise AgentError("EMPTY_MESSAGE", "Type what happened, then send.")
+    state["messages"].append({"role": "user", "content": text})
+    if attachments:
+        state["attachments"] = (state.get("attachments") or []) + attachments
+    state["question"] = None
+    state["error"] = None
+    logger.info("agent follow-up session=%s chars=%s", session_id, len(text))
+    _run_loop(session, state)
+    _finalise(session, state)
+    return _public(state)
+
+
+def update_draft(session, session_id: str, patch: dict) -> dict:
+    """The customer edits their draft in the review card — a human action,
+    so no model is involved and every field is re-validated here exactly as
+    emit_draft would have validated it."""
+    state = DRAFT_SESSIONS.get(session_id)
+    if state is None:
+        raise AgentError("SESSION_NOT_FOUND", "This draft has expired. Please describe the incident again.")
+    if state.get("submitted"):
+        raise AgentError("ALREADY_SUBMITTED", "This draft was already filed.")
+    draft = state["draft"]
+    if "description" in patch:
+        text = str(patch["description"] or "").strip()
+        if text:
+            draft["description"] = text
+    if "claim_type" in patch:
+        value = str(patch["claim_type"] or "").strip().lower()
+        if value in REQUIRED_DOCS_BY_TYPE:
+            draft["claim_type"] = value
+    if "incident_date" in patch:
+        try:
+            draft["incident_date"] = date.fromisoformat(str(patch["incident_date"])).isoformat()
+        except (TypeError, ValueError):
+            pass  # leave the old value; the missing list still asks for a date
+    if "garage_query" in patch:
+        text = str(patch["garage_query"] or "").strip()
+        if text:
+            draft["garage_query"] = text
+            state["garage_id"] = None  # re-resolve below
+    if "documents" in patch and isinstance(patch["documents"], list):
+        known = {doc for docs in REQUIRED_DOCS_BY_TYPE.values() for doc in docs}
+        draft["documents"] = sorted({str(doc).strip().upper() for doc in patch["documents"] if str(doc).strip().upper() in known})
+    # a changed claim type may make held documents irrelevant; re-derive
+    if draft.get("documents"):
+        required = REQUIRED_DOCS_BY_TYPE.get(draft.get("claim_type"), set())
+        draft["documents"] = sorted({doc for doc in draft["documents"] if doc in required or doc in {d for docs in REQUIRED_DOCS_BY_TYPE.values() for d in docs}})
+    _resolve_garage(session, state)
+    state["missing"] = _missing(state)
+    state["estimate"] = _engine_estimate(session, state)
+    state["status"] = "ready" if not state["missing"] else "needs_info"
+    logger.info("agent draft updated session=%s", session_id)
     return _public(state)
 
 
@@ -467,21 +553,8 @@ def _absorb_draft(state: dict, args: dict) -> None:
     known_docs = {doc for docs in REQUIRED_DOCS_BY_TYPE.values() for doc in docs}
     documents = [str(doc).strip().upper() for doc in args.get("documents") or []]
     draft["documents"] = sorted({doc for doc in documents if doc in known_docs})
-    lines = []
-    for line in args.get("estimate_lines") or []:
-        try:
-            amount = int(line.get("amount_inr"))
-        except (TypeError, ValueError, AttributeError):
-            continue
-        part = str(line.get("part") or "").strip()
-        if not part or amount <= 0:
-            continue
-        part_type = str(line.get("part_type") or "metal").lower()
-        if part_type not in PART_TYPES:
-            continue  # an unknown part type is dropped, not coerced
-        lines.append({"part": part, "part_type": part_type, "amount_inr": amount})
-    if lines:
-        draft["estimate_lines"] = lines
+    # estimate_lines are deliberately NOT accepted: repair costs are assessed
+    # by operations. Anything the model sends here is dropped on the floor.
     if args.get("question"):
         state["question"] = str(args["question"]).strip()
 

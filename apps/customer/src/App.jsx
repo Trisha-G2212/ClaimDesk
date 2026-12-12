@@ -3,12 +3,13 @@ import { fetchHealth } from './api.js'
 import FileClaim from './components/FileClaim.jsx'
 import TrackClaim from './components/TrackClaim.jsx'
 import PolicyDashboard from './components/PolicyDashboard.jsx'
+import AiAssistant from './components/AiAssistant.jsx'
 import Landing from './components/Landing.jsx'
 import Icon from './components/Icon.jsx'
 import './App.css'
 
 export default function App() {
-  const [view, setView] = useState('home') // home | file | track | policy
+  const [view, setView] = useState('home') // home | file | track | policy | ai
   const [trackId, setTrackId] = useState('')
   const [trackMode, setTrackMode] = useState('claim') // claim | history
   const [policyData, setPolicyData] = useState(null)
@@ -66,7 +67,22 @@ export default function App() {
             setTrackId(policyNumber)
             setView('track')
           }}
+          onOpenAi={() => setView('ai')}
         />
+      ) : null}
+
+      {view === 'ai' ? (
+        <section className="page">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setView('home')}>
+            ← Home
+          </button>
+          <AiAssistant
+            onTracked={(claimId) => {
+              setTrackId(claimId)
+              setView('track')
+            }}
+          />
+        </section>
       ) : null}
 
       {view === 'file' ? (

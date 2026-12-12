@@ -16,6 +16,7 @@ import { fetchClaims, fetchGarages, verifyPolicy } from '../api.js'
 import Icon from './Icon.jsx'
 import ErrorNote from './ErrorNote.jsx'
 
+
 // The four claim types the engine knows (B1), each with its glyph.
 const TYPE_BUBBLES = [
   { value: 'accident', icon: 'car', label: 'Accident' },
@@ -24,8 +25,9 @@ const TYPE_BUBBLES = [
   { value: 'glass', icon: 'glass', label: 'Glass' },
 ]
 
-// Icon navigation: the four things a customer ever comes to do.
+// Icon navigation: the five things a customer ever comes to do.
 const NAV = [
+  { intent: 'ai', icon: 'star', label: 'File with AI', hint: 'Describe it, we type it' },
   { intent: 'file', icon: 'file', label: 'File claim', hint: 'Start a new claim' },
   { intent: 'track', icon: 'search', label: 'Track claim', hint: 'Follow an existing one' },
   { intent: 'policy', icon: 'shield', label: 'My policy', hint: 'Cover, IDV, NCB' },
@@ -48,7 +50,7 @@ const INTENT_LINE = {
   history: 'Enter your policy number to see everything filed on it.',
 }
 
-export default function Landing({ onVerified, onFile, onOpenWizard, onTrackPolicy, onHistory }) {
+export default function Landing({ onVerified, onFile, onOpenWizard, onTrackPolicy, onHistory, onOpenAi }) {
   const [stage, setStage] = useState('ask') // ask | choose | verify
   const [intent, setIntent] = useState(null) // track | policy | history
   const [policyNumber, setPolicyNumber] = useState('')
@@ -78,6 +80,10 @@ export default function Landing({ onVerified, onFile, onOpenWizard, onTrackPolic
     setError(null)
     if (item.intent === 'file') {
       onFile('')
+      return
+    }
+    if (item.intent === 'ai') {
+      onOpenAi()
       return
     }
     setIntent(item.intent)
@@ -141,6 +147,15 @@ export default function Landing({ onVerified, onFile, onOpenWizard, onTrackPolic
             One policy number and we take it from there — file in about two minutes, or follow
             your claim as it moves.
           </p>
+
+          <button type="button" className="ai-hero-cta" onClick={onOpenAi}>
+            <Icon name="star" size={18} />
+            <span className="ai-hero-cta-copy">
+              <strong>File a claim with AI</strong>
+              <span>Describe it in your own words — we fill in the form</span>
+            </span>
+            <Icon name="arrow" size={17} />
+          </button>
 
           <nav className="landing-nav" aria-label="What do you want to do?">
             {NAV.map((item) => (

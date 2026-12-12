@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { addNote, updateStatus } from '../api.js'
+import { addNote, updateStatus, updateEstimate } from '../api.js'
 import { inr, date, datetime, words } from '../format.js'
 import { STATUS_META, STATUS_ORDER, REVIEW_STATUSES } from '../status.js'
 import StatusBadge from './StatusBadge.jsx'
@@ -102,37 +102,13 @@ function ClaimReview({ detail, onMutated }) {
           </ul>
         </Section>
 
-        <Section title="Repair estimate" aside={detail.estimate_lines.length > 0 ? <span className="section-aside">gross, before depreciation</span> : null}>
-          {detail.estimate_lines.length === 0 ? (
-            <p className="section-empty">No estimate lines yet — the garage can add them.</p>
-          ) : (
-            <table className="lines">
-              <thead>
-                <tr><th scope="col">Part</th><th scope="col">Type</th><th scope="col" className="num">Amount</th></tr>
-              </thead>
-              <tbody>
-                {detail.estimate_lines.map((line, i) => (
-                  <tr key={`${line.part}-${i}`}>
-                    <td>{line.part}</td>
-                    <td className="muted">{words(line.part_type)}</td>
-                    <td className="num mono">{inr(line.amount_inr)}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th scope="row" colSpan={2}>Gross total</th>
-                  <td className="num mono">{inr(detail.estimate_lines.reduce((sum, l) => sum + l.amount_inr, 0))}</td>
-                </tr>
-                {detail.estimated_payable_inr != null ? (
-                  <tr className="payable">
-                    <th scope="row" colSpan={2}>Recorded payable</th>
-                    <td className="num mono">{inr(detail.estimated_payable_inr)}</td>
-                  </tr>
-                ) : null}
-              </tfoot>
-            </table>
-          )}
+        <Section
+          title="Repair estimate"
+          aside={
+            detail.estimate_lines.length > 0 ? <span className="section-aside">gross, before depreciation</span> : null
+          }
+        >
+          <EstimateEditor detail={detail} saving={saving} run={run} />
         </Section>
 
         <Section title="History" aside={<span className="section-aside">audit trail</span>}>
@@ -340,6 +316,125 @@ function NotificationsSection({ detail }) {
     </Section>
   )
 }
+
+/** Ops repair assessment (Level 3): edit the itemised estimate; saving
+ * re-runs the deterministic engine server-side — status, flags and payout
+ * update in one transaction and the audit trail records the change. */
+function EstimateEditor({ detail, saving, run }) {
+  const [rows, setRows] = useState(
+    detail.estimate_lines.map((line) => ({ part: line.part, part_type: line.part_type, amount_inr: line.amount_inr })),
+  )
+  const [note, setNote] = useState('')
+  const [open, setOpen] = useState(false)
+  const gross = rows.reduce((sum, r) => sum + (Number(r.amount_inr) || 0), 0)
+
+  function setRow(index, patch) {
+    setRows((rs) => rs.map((row, i) => (i === index ? { ...row, ...patch } : row)))
+  }
+
+  function save() {
+    const lines = rows
+      .filter((r) => r.part.trim() && Number(r.amount_inr) > 0)
+      .map((r) => ({ part: r.part.trim(), part_type: r.part_type, amount_inr: Math.round(Number(r.amount_inr)) }))
+    run(async () => {
+      await updateEstimate(detail.claim_id, lines, note)
+      setOpen(false)
+      setNote('')
+    })
+  }
+
+  if (!open) {
+    return (
+      <>
+        {rows.length === 0 ? (
+          <p className="section-empty">No estimate lines yet — enter the garage's itemised quote.</p>
+        ) : (
+          <table className="lines">
+            <thead>
+              <tr><th scope="col">Part</th><th scope="col">Type</th><th scope="col" className="num">Amount</th></tr>
+            </thead>
+            <tbody>
+              {rows.map((line, i) => (
+                <tr key={`${line.part}-${i}`}>
+                  <td>{line.part}</td>
+                  <td className="muted">{words(line.part_type)}</td>
+                  <td className="num mono">{inr(line.amount_inr)}</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th scope="row" colSpan={2}>Gross total</th>
+                <td className="num mono">{inr(gross)}</td>
+              </tr>
+              {detail.estimated_payable_inr != null ? (
+                <tr className="payable">
+                  <th scope="row" colSpan={2}>Recorded payable</th>
+                  <td className="num mono">{inr(detail.estimated_payable_inr)}</td>
+                </tr>
+              ) : null}
+            </tfoot>
+          </table>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(true)}>
+          {rows.length === 0 ? 'Enter estimate' : 'Edit estimate'} <Icon name="arrow" size={14} />
+        </button>
+      </>
+    )
+  }
+
+  return (
+    <div className="est-editor">
+      {rows.length === 0 ? <p className="est-hint">Add each line from the garage's quote. Saving re-runs the rules engine — status and payout update immediately.</p> : null}
+      {rows.map((row, i) => (
+        <div className="est-row" key={i}>
+          <input
+            className="control est-part"
+            placeholder="Part, e.g. Front bumper"
+            value={row.part}
+            onChange={(e) => setRow(i, { part: e.target.value })}
+          />
+          <select className="control est-type" value={row.part_type} onChange={(e) => setRow(i, { part_type: e.target.value })}>
+            {PART_TYPES.map((t) => (
+              <option key={t} value={t}>{words(t)}</option>
+            ))}
+          </select>
+          <input
+            className="control est-amount"
+            type="number"
+            min="1"
+            placeholder="₹"
+            value={row.amount_inr || ''}
+            onChange={(e) => setRow(i, { amount_inr: e.target.value })}
+          />
+          <button type="button" className="est-remove" aria-label={`Remove ${row.part || 'line'}`} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>
+            ✕
+          </button>
+        </div>
+      ))}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => setRows((rs) => [...rs, { part: '', part_type: 'metal', amount_inr: '' }])}>
+        + Add line
+      </button>
+      <input
+        className="control"
+        placeholder="Optional note for the audit trail…"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
+      <div className="est-actions">
+        <button type="button" className="btn btn-primary" onClick={save} disabled={saving || rows.every((r) => !r.part.trim())}>
+          {saving ? 'Re-running engine…' : `Save & recalculate (${inr(gross)} gross)`}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)} disabled={saving}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  )
+}
+
+// Part types exactly as the engine's M-4 vocabulary (app.domain.PART_TYPES).
+const PART_TYPES = ['plastic', 'rubber', 'fibreglass', 'glass', 'paint', 'labour', 'metal']
 
 function ActionBar({ detail, saving, run, error }) {
   const [nextStatus, setNextStatus] = useState('')

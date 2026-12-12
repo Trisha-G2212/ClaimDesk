@@ -258,3 +258,13 @@ class NoteCreateRequest(BaseModel):
     """Ops note (§3.2). Notes never change the status or the SLA clock."""
 
     note: str = Field(min_length=1, max_length=2000)
+
+
+class EstimateUpdateRequest(BaseModel):
+    """Ops repair assessment (Level 3): the handler's itemised estimate.
+
+    Replaces the claim's lines wholesale and re-runs the deterministic
+    engine — the API never computes money itself (DECISION_LOG #27)."""
+
+    lines: list[EstimateLineIn] = Field(default_factory=list)
+    note: str | None = Field(default=None, max_length=2000)

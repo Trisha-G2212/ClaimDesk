@@ -1351,3 +1351,93 @@
 .trend-col.is-empty {
   background: var(--sage);
 }
+
+/* ===== Level 3: repair assessment editor =================================== */
+
+.est-editor { display: grid; gap: var(--space-2); }
+.est-hint { margin: 0; font-size: var(--text-sm); color: var(--ink-700); }
+.est-row { display: grid; grid-template-columns: 1fr 130px 110px 34px; gap: var(--space-2); align-items: center; }
+.est-remove {
+  border: none; background: none; color: var(--ink-300); font-size: var(--text-md);
+  cursor: pointer; padding: 4px; border-radius: 8px;
+}
+.est-remove:hover { color: var(--red); background: var(--red-wash); }
+.est-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; padding-top: var(--space-1); }
+
+/* ===== Level 3: Ask ClaimDesk AI (read-only knowledge panel) ================ */
+
+.aiops-fab {
+  position: fixed; right: var(--space-5); bottom: var(--space-5); z-index: 60;
+  display: inline-flex; align-items: center; gap: var(--space-2);
+  padding: var(--space-3) var(--space-4); border-radius: 999px; border: none;
+  background: var(--grad-hero); color: #e9f2ec; font: inherit; font-weight: 700;
+  font-size: var(--text-sm); cursor: pointer; box-shadow: var(--shadow-2);
+  transition: transform var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+.aiops-fab:hover { transform: translateY(-2px); }
+.aiops-fab.is-open { background: var(--nav-raised); }
+
+.aiops {
+  position: fixed; right: var(--space-5); bottom: calc(var(--space-5) + 56px); z-index: 60;
+  width: min(420px, calc(100vw - 2 * var(--space-5)));
+  max-height: min(560px, calc(100vh - 140px));
+  display: grid; grid-template-rows: auto 1fr auto;
+  background: var(--paper-raised); border: 1px solid var(--line-strong);
+  border-radius: 18px; box-shadow: var(--shadow-2); overflow: hidden;
+}
+.aiops-head {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  background: var(--grad-hero); color: #e9f2ec;
+}
+.aiops-title { margin: 0; font-weight: 800; letter-spacing: 0.02em; }
+.aiops-sub { margin: 2px 0 0; font-size: var(--text-xs); opacity: 0.75; }
+.aiops-close { border: none; background: none; color: #e9f2ec; cursor: pointer; font-size: var(--text-md); padding: 2px 6px; border-radius: 8px; }
+.aiops-close:hover { background: rgba(255, 255, 255, 0.12); }
+
+.aiops-thread { overflow-y: auto; padding: var(--space-4); display: grid; gap: var(--space-4); align-content: start; }
+.aiops-empty { display: grid; gap: var(--space-2); color: var(--ink-700); font-size: var(--text-sm); }
+.aiops-empty p { margin: 0 0 var(--space-1); font-weight: 600; }
+.aiops-suggestion {
+  text-align: left; font: inherit; font-size: var(--text-xs); cursor: pointer;
+  padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line-strong);
+  background: var(--paper); color: var(--ink-700);
+  transition: border-color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.aiops-suggestion:hover { border-color: var(--emerald); background: var(--sage-wash); color: var(--forest); }
+
+.aiops-turn { display: grid; gap: var(--space-1); }
+.aiops-question {
+  margin: 0; justify-self: end; max-width: 90%;
+  background: var(--forest); color: #f2f5f1;
+  padding: var(--space-2) var(--space-3); border-radius: 12px 12px 3px 12px;
+  font-size: var(--text-sm);
+}
+.aiops-answer {
+  margin: 0; max-width: 95%; white-space: pre-wrap;
+  background: var(--paper); border: 1px solid var(--line);
+  padding: var(--space-3); border-radius: 12px 12px 12px 3px;
+  font-size: var(--text-sm); line-height: 1.5; color: var(--ink-900);
+}
+.aiops-error {
+  margin: 0; max-width: 95%;
+  background: var(--red-wash); color: var(--red);
+  padding: var(--space-2) var(--space-3); border-radius: 10px; font-size: var(--text-sm);
+}
+.aiops-tools { margin: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.aiops-tool {
+  font-size: var(--text-xs); padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--paper); color: var(--ink-700);
+}
+.aiops-tool.is-ok { border-color: var(--sage); color: var(--emerald-strong); }
+.aiops-tool.is-no { border-color: var(--red-wash); color: var(--red); }
+.aiops-typing { margin: 0; font-size: var(--text-sm); color: var(--ink-500); font-style: italic; }
+
+.aiops-composer { display: flex; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); background: var(--paper); }
+.aiops-input { flex: 1; }
+
+@media (max-width: 720px) {
+  .est-row { grid-template-columns: 1fr 100px 90px 34px; }
+  .aiops { right: var(--space-3); bottom: calc(var(--space-3) + 56px); }
+  .aiops-fab { right: var(--space-3); bottom: var(--space-3); }
+}

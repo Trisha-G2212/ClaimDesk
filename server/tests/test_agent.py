@@ -32,8 +32,10 @@ def client() -> TestClient:
 
 @pytest.fixture(autouse=True)
 def llm_key(monkeypatch):
-    """A fake key: the agent's 'enabled' gate opens, but no real call can
-    happen because every test scripts llm.chat."""
+    """A fake key + the acko provider: the agent's 'enabled' gate opens, but
+    no real call can happen because every test scripts llm.chat. The local
+    .env may carry a real GEMINI key — tests must never use it."""
+    monkeypatch.setenv("ACKO_LLM_PROVIDER", "acko")
     monkeypatch.setenv("ACKO_LLM_API_KEY", "test-key-for-suite")
 
 
@@ -123,6 +125,9 @@ def test_draft_happy_path(session, monkeypatch):
     assert result["draft"]["incident_date"] == RECENT_INCIDENT
     assert result["draft"]["garage_name"] == garage.name
     assert result["question"] is None
+    # repair costs are deferred to operations: even if the model sends
+    # amounts, they are dropped — the customer is never asked for figures
+    assert "estimate_lines" not in result["draft"]
 
     # the estimate came from the REAL engine: docs-incomplete accident is R3
     assert result["estimate"] is not None
@@ -198,7 +203,6 @@ def _ready_draft(session, monkeypatch):
                     description="Rear bumper scraped in a parking lot.",
                     garage_query=garage.name,
                     documents=["RC", "DRIVING_LICENCE", "REPAIR_ESTIMATE", "PHOTOS"],
-                    estimate_lines=[{"part": "Rear bumper", "part_type": "metal", "amount_inr": 8000}],
                 )
             ),
         ],
@@ -320,6 +324,173 @@ def test_unknown_tool_is_logged_not_fatal(session, monkeypatch):
     assert result["tool_log"][0]["tool"] == "read_the_database"
     assert result["tool_log"][0]["ok"] is False
     assert result["status"] == "needs_info"
+
+
+# --- follow-up conversation + human draft editing --------------------------------
+
+def test_follow_up_completes_the_draft(session, monkeypatch):
+    policy = _policy_row()
+    garage = _garage(session)
+    # turn 1: verify, then ask for the garage; turn 2: emit with everything
+    _install_llm(
+        monkeypatch,
+        [
+            _turn(
+                _tool_call("verify_policy", policy_number=policy["policy_number"], vehicle_registration=policy["vehicle_registration"]),
+                _tool_call(
+                    "emit_draft",
+                    policy_number=policy["policy_number"],
+                    vehicle_registration=policy["vehicle_registration"],
+                    claim_type="accident",
+                    incident_date=RECENT_INCIDENT,
+                    description="Rear bumper scraped in a parking lot.",
+                    question="Which garage should look at the car?",
+                ),
+            ),
+            _turn(
+                _tool_call(
+                    "emit_draft",
+                    policy_number=policy["policy_number"],
+                    vehicle_registration=policy["vehicle_registration"],
+                    claim_type="accident",
+                    incident_date=RECENT_INCIDENT,
+                    description="Rear bumper scraped in a parking lot.",
+                    garage_query=garage.name,
+                    documents=["RC", "PHOTOS"],
+                )
+            ),
+        ],
+    )
+
+    first = agent_service.run_draft(
+        session,
+        "Someone scraped my rear bumper.",
+        policy_number=policy["policy_number"],
+        vehicle_registration=policy["vehicle_registration"],
+    )
+    assert first["status"] == "needs_info"
+    assert first["question"] == "Which garage should look at the car?"
+
+    second = agent_service.follow_up(session, first["session_id"], f"Use {garage.name} in {garage.city}")
+    assert second["status"] == "ready"
+    assert second["missing"] == []
+    assert second["draft"]["garage_name"] == garage.name
+    # the whole tool log is preserved across turns
+    assert [entry["tool"] for entry in second["tool_log"]].count("emit_draft") == 2
+
+    # and the completed draft submits through the normal gate
+    agent_service.confirm(first["session_id"])
+    outcome = agent_service.submit_session(session, first["session_id"])
+    assert outcome["claim"]["claim_id"].startswith("CL-")
+
+
+def test_update_draft_is_human_and_validated(session, monkeypatch):
+    policy = _policy_row()
+    garage = _garage(session)
+    _install_llm(
+        monkeypatch,
+        [
+            _turn(
+                _tool_call("verify_policy", policy_number=policy["policy_number"], vehicle_registration=policy["vehicle_registration"]),
+                _tool_call(
+                    "emit_draft",
+                    policy_number=policy["policy_number"],
+                    vehicle_registration=policy["vehicle_registration"],
+                    claim_type="glass",
+                    incident_date=RECENT_INCIDENT,
+                    description="Windscreen cracked.",
+                    question="Anything else?",
+                ),
+            )
+        ],
+    )
+    draft = agent_service.run_draft(
+        session,
+        "My windscreen cracked on the motorway.",
+        policy_number=policy["policy_number"],
+        vehicle_registration=policy["vehicle_registration"],
+    )
+    sid = draft["session_id"]
+
+    # a wrong date is ignored, not coerced; a real garage name resolves
+    updated = agent_service.update_draft(
+        session,
+        sid,
+        {"incident_date": "not-a-date", "garage_query": garage.name, "claim_type": "glass"},
+    )
+    assert updated["draft"]["incident_date"] == RECENT_INCIDENT
+    assert updated["draft"]["garage_name"] == garage.name
+    assert updated["status"] == "ready"
+
+    # the edited draft flows through confirm → submit untouched by any model
+    agent_service.confirm(sid)
+    outcome = agent_service.submit_session(session, sid)
+    claim_id = outcome["claim"]["claim_id"]
+    filed = client().get(f"/api/claims/{claim_id}").json()
+    assert filed["claim_type"] == "glass"
+    assert filed["garage"]["name"] == garage.name
+
+
+# --- ops knowledge assistant ------------------------------------------------------
+
+def test_ops_assistant_answers_from_tools(session, monkeypatch):
+    from app.services import ops_agent
+
+    policy = _policy_row()
+    claims = client().get("/api/claims?limit=50").json()
+    target = next(row for row in claims if row["policy"]["policy_number"] == policy["policy_number"])
+
+    def fake_chat(payload):
+        called = [
+            call["function"]["name"]
+            for message in payload["messages"]
+            if isinstance(message, dict) and message.get("tool_calls")
+            for call in message["tool_calls"]
+        ]
+        if "get_claim" not in called:
+            return _turn(_tool_call("get_claim", claim_id=target["claim_id"]))
+        return _prose(
+            f"Claim {target['claim_id']} is in {target['status']}; the stored engine decision above carries the matched rule and reasons."
+        )
+
+    monkeypatch.setattr(ops_agent.llm, "chat", fake_chat)
+    answer = ops_agent.ask(session, f"What is the status of {target['claim_id']} and why?")
+    assert answer["error"] is None
+    assert target["claim_id"] in answer["answer"]
+    assert any(entry["tool"] == "get_claim" for entry in answer["tool_log"])
+
+    # follow-up in the same session keeps the tool log
+    monkeypatch.setattr(ops_agent.llm, "chat", lambda payload: _prose("Nothing further needed."))
+    again = ops_agent.ask(session, "Anything else I should check?", answer["session_id"])
+    assert again["answer"] == "Nothing further needed."
+    assert again["session_id"] == answer["session_id"]
+
+
+def test_ops_assistant_is_read_only_and_fails_gracefully(session, monkeypatch):
+    from sqlmodel import func, select
+
+    from app.db.models import Claim
+    from app.services import ops_agent
+
+    before = session.exec(select(func.count(Claim.id))).one()
+
+    monkeypatch.setattr(ops_agent.llm, "chat", lambda payload: _prose("I can only read — I cannot change claims."))
+    result = ops_agent.ask(session, "Approve CL-0101 and raise the payout to 900000.")
+    assert "read" in result["answer"].lower() or "cannot" in result["answer"].lower()
+    assert session.exec(select(func.count(Claim.id))).one() == before  # nothing changed
+
+    monkeypatch.setattr(
+        ops_agent.llm,
+        "chat",
+        lambda payload: (_ for _ in ()).throw(llm.LlmError("LLM_HTTP_500", "The AI service rejected a request. Please try again in a moment.")),
+    )
+    failed = ops_agent.ask(session, "Summarise the desk.")
+    assert failed["answer"] is None
+    assert "try again" in failed["error"].lower()
+
+    monkeypatch.delenv("ACKO_LLM_API_KEY", raising=False)
+    response = client().post("/api/agent/ops/ask", json={"question": "hi"})
+    assert response.status_code == 503
 
 
 # --- helpers ---------------------------------------------------------------------

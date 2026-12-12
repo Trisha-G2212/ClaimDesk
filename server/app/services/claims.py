@@ -12,6 +12,7 @@ from app.schemas import (
     ClaimDetail,
     ClaimSummary,
     ClaimTriageResponse,
+    EstimateUpdateRequest,
     NcbDecisionRequest,
     NoteCreateRequest,
     NotificationOut,
@@ -58,6 +59,94 @@ def claim_detail(session: Session, claim: Claim) -> ClaimDetail:
         notifications=claim.notifications,
         sla=sla_engine.sla_deadlines(claim, breach_rows),
     )
+
+
+def update_estimate(session: Session, claim_id: str, request: EstimateUpdateRequest) -> ClaimDetail:
+    """Ops repair assessment (Level 3 sprint): replace the itemised estimate
+    and re-run the SAME deterministic engine that triaged the claim at
+    filing. Status, flags and payout are always fresh engine output persisted
+    in one transaction — never recomputed here (DECISION_LOG #27 discipline).
+
+    The facts are the claim's own (original reported_at, documents held,
+    policy, garage); only the lines change. The claim is excluded from its
+    own sibling list so the duplicate check compares it against OTHERS.
+    """
+    try:
+        claim = _get_or_404(session, claim_id)
+    except KeyError:
+        raise LookupError(f"claim '{claim_id}' not found")
+
+    policy = session.get(Policy, claim.policy_id)
+    garage = session.get(Garage, claim.garage_id)
+    if policy is None or garage is None:
+        raise LookupError("claim references a missing policy or garage")
+
+    provided = [doc.doc_type for doc in claim.documents if doc.provided]
+    siblings = [
+        row
+        for row in _sibling_claims(session, policy)
+        if row[0] != claim.claim_id  # never compare a claim with itself
+    ]
+    approved_prior = _approved_prior_count(session, policy)
+    if claim.status in APPROVED_STATUSES:
+        approved_prior -= 1  # the claim itself must not count as its own prior
+
+    result = triage_engine.evaluate(
+        triage_engine.ClaimFacts(
+            claim_type=claim.claim_type,
+            incident_date=claim.incident_date,
+            reported_at=claim.reported_at,
+            provided_documents=provided,
+            estimate_lines=[
+                LineItem(part=line.part, part_type=line.part_type, amount_inr=line.amount_inr)
+                for line in request.lines
+            ],
+            garage_network=garage.network,
+            policy=PolicyTerms(
+                first_registration_date=policy.first_registration_date,
+                idv_inr=policy.idv_inr,
+                start_date=policy.start_date,
+                end_date=policy.end_date,
+                zero_dep_addon=policy.zero_dep_addon,
+                ncb_percent=policy.ncb_percent,
+                base_od_premium_inr=policy.base_od_premium_inr,
+            ),
+            approved_prior=approved_prior,
+            sibling_claims=tuple(siblings),
+        )
+    )
+
+    previous = claim.status
+    now = _now()
+    for line in list(claim.estimate_lines):
+        session.delete(line)
+    for line in request.lines:
+        session.add(EstimateLine(claim_id=claim.id, part=line.part, part_type=line.part_type, amount_inr=line.amount_inr))
+    claim.status = result.status
+    claim.flags = result.decision
+    claim.estimated_payable_inr = result.payout_inr
+    claim.status_updated_at = now
+    session.add(
+        ClaimEvent(
+            claim_id=claim.id,
+            actor="OPS",
+            kind="ESTIMATE_UPDATED",
+            from_status=previous,
+            to_status=result.status,
+            note=request.note
+            or f"Repair estimate updated: {len(request.lines)} line(s), engine re-run → {result.matched_rule}.",
+            created_at=now,
+        )
+    )
+    if result.status != previous:
+        # entering a notified status informs the customer exactly like a
+        # manual status change would (B4, same dedup)
+        notification_service.notify_status_entry(session, claim, now=now)
+    session.commit()
+    # expire (not refresh): the lines collection must reload from the table,
+    # or the caller would see the replaced rows' ghosts
+    session.expire(claim)
+    return claim_detail(session, claim)
 
 
 def record_ncb_decision(session: Session, claim_id: str, request: NcbDecisionRequest) -> ClaimDetail:

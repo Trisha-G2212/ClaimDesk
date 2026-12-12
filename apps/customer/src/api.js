@@ -61,3 +61,25 @@ export function fetchClaims(params) {
   )
   return request(`/api/claims?${new URLSearchParams(clean)}`)
 }
+
+// --- Level 3: the AI claim-filing assistant -------------------------------------
+
+export const aiDraft = (payload) => request('/api/agent/draft', { method: 'POST', body: JSON.stringify(payload) })
+
+export const aiFollowUp = (sessionId, message, attachments = []) =>
+  request(`/api/agent/draft/${encodeURIComponent(sessionId)}/message`, {
+    method: 'POST',
+    body: JSON.stringify({ session_id: sessionId, message, attachments }),
+  })
+
+export const aiEditDraft = (sessionId, patch) =>
+  request(`/api/agent/draft/${encodeURIComponent(sessionId)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  })
+
+export const aiConfirm = (sessionId) =>
+  request('/api/agent/confirm', { method: 'POST', body: JSON.stringify({ session_id: sessionId }) })
+
+export const aiSubmit = (sessionId) =>
+  request('/api/agent/submit', { method: 'POST', body: JSON.stringify({ session_id: sessionId }) })

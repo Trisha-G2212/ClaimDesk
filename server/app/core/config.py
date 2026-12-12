@@ -2,9 +2,33 @@
 
 Values are read from the environment on every access (no import-time caching),
 so tests and deployments can re-point DATABASE_URL / DATA_DIR without reloads.
+
+A root `.env` file (gitignored) is the local way to provide keys; it is read
+once at import, and existing process env vars always win.
 """
 import os
 from pathlib import Path
+
+
+def _load_dotenv() -> None:
+    """Parse the repo-root .env, one KEY=VALUE per line, without overriding
+    real environment variables. Stdlib only, comments and blanks ignored."""
+    path = Path(__file__).resolve().parents[3] / ".env"
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key, value = key.strip(), value.strip().strip("'\"")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_dotenv()
 
 
 class Settings:
@@ -60,9 +84,37 @@ class Settings:
 
     @property
     def llm_enabled(self) -> bool:
-        """The agent degrades honestly: without a key the endpoints say so
-        instead of pretending the assistant exists."""
+        """The agent degrades honestly: without a key for the SELECTED
+        provider the endpoints say so instead of pretending it exists."""
+        if self.llm_provider == "gemini":
+            return bool(self.gemini_api_key)
         return bool(self.llm_api_key)
+
+    # --- Level 3 providers -------------------------------------------------
+    # Two interchangeable providers behind one chat() call: the buildathon's
+    # OpenAI-compatible gateway ("acko", the default) and Google Gemini
+    # ("gemini"). The provider is an env choice; keys live only in the server
+    # process environment — never in code, logs, or the frontend.
+
+    @property
+    def llm_provider(self) -> str:
+        # ACKO_LLM_PROVIDER is the documented name; LLM_PROVIDER is accepted
+        # as the short alias used in the local .env.
+        return (os.getenv("ACKO_LLM_PROVIDER") or os.getenv("LLM_PROVIDER") or "acko").strip().lower()
+
+    @property
+    def gemini_api_key(self) -> str:
+        return os.getenv("GEMINI_API_KEY", "")
+
+    @property
+    def gemini_model(self) -> str:
+        # The alias tracks the current flash model, so defaults survive
+        # Google's model retirements; pin an exact name via GEMINI_MODEL.
+        return os.getenv("GEMINI_MODEL", "gemini-flash-latest")
+
+    @property
+    def gemini_base_url(self) -> str:
+        return os.getenv("GEMINI_BASE_URL", "https://generativelanguage.googleapis.com")
 
     @property
     def sla_scheduler_enabled(self) -> bool:
